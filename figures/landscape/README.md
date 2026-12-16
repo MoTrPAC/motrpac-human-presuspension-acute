@@ -248,7 +248,7 @@ You need all five of these. [`docs/INSTALL.md`](docs/INSTALL.md) walks through i
 | | |
 |---|---|
 | **R 4.4.1** | the version every panel in `assembled/` was drawn under |
-| **The two data packages** | `MotrpacHumanPreSuspensionData` 2.0.3 and `MotrpacHumanPreSuspensionAnalysis` 2.0.8, installed from source. `Data` needs an approved consortium data-access request; `Analysis` is public. Data 2.0.3 requires Analysis >= 2.0.8 |
+| **The two data packages** | `MotrpacHumanPreSuspensionData` 2.0.3 and `MotrpacHumanPreSuspensionAnalysis` 2.0.9, installed from source. `Data` needs an approved consortium data-access request; `Analysis` is public. Data 2.0.3 requires Analysis >= 2.0.8 |
 | **The packages in `config/packages.tsv`** | 44 rows: 40 from CRAN and Bioconductor (four of them annotation packages), `MotrpacBicQC` and `PLIER` (`wgmao/PLIER`) from GitHub, and the two data packages. Its `required_version` column pins the five whose version changes the numbers: the two data packages, `MotrpacBicQC`, and `ggpubr >= 1.0.0` with the `rstatix` it requires |
 | **`MotrpacBicQC` >= 2.0.0** | from GitHub (`MoTrPAC/MotrpacBicQC`). Both data packages require it |
 | **`gsutil` on `PATH`**, authenticated | for the epigenomics QC matrices (FIG1C, ED1B, ED1D, SF1, cached under `staging/`), the SF1C-SF1F raw ATAC counts, the ED1A ancestry PCs and the sex and cell-type DA fits. The epigenomics DA tables are a public HTTPS download and need no `gsutil` |

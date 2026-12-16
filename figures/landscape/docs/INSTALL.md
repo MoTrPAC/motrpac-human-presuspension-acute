@@ -29,7 +29,7 @@ Rscript figures/landscape/figure_2/FIG2.R              # build something
 | **R 4.4.1** | the version every panel in `assembled/` was drawn under. R >= 4.4 is a hard floor (the Analysis package requires it); a later 4.x builds every panel but a number may differ in its last digit | everyone |
 | **Bioconductor 3.20** | the release that pairs with R 4.4 (3.19 also does; 4.5 pairs with 3.22, 4.6 with 3.23). Mixing releases is where `limma`, `edgeR` and `TMSig` stop loading together | everyone |
 | **System libraries** | macOS: Xcode command-line tools and **XQuartz**. Linux: the development headers listed in §2. Windows: none | everyone |
-| **`MotrpacHumanPreSuspensionAnalysis` 2.0.8** | public, from GitHub. The aggregate results every panel reads, and the palettes and labels | everyone |
+| **`MotrpacHumanPreSuspensionAnalysis` 2.0.9** | public, from GitHub. The aggregate results every panel reads, and the palettes and labels | everyone |
 | **`MotrpacBicQC` >= 2.0.0** | public, from GitHub. Both data packages require it | everyone |
 | **`MotrpacHumanPreSuspensionData` 2.0.3** | access-gated: a formal MoTrPAC consortium data-access request, then read access to a private GitHub repository. Of the 94 panels, 76 build without it; 17 panels, the four fits and their tables need it | the fits, FIG1C, ED1B, ED1D, SF1, and the single-feature and sex-stratified panels |
 | **`gsutil`, authenticated** | the Google Cloud SDK, logged in with an account that has consortium read access to the data hub | FIG1C, ED1B, ED1D, SF1A-SF1F, ED1A, and the sex and cell-type fits |

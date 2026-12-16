@@ -443,11 +443,11 @@ fig4d <- function() {
   # a hierarchical clustering here to group fifteen pathways that behaved alike.
   #
   # ED5B colours those fifteen by position in that clustering, recycling
-  # CMEANS_SET_PALETTE down the rows. VEGF lands second and is #006400. One row
+  # CMEANS_SET_PALETTE down the rows. VEGF lands first and is #CC0000. One row
   # cannot compute a position in an ordering it does not build, so the hue is a
   # literal here; re-derive it after a re-clustering by building ED5B and reading
   # the VEGF row.
-  VEGF_ROW_COLOR <- "#006400"
+  VEGF_ROW_COLOR <- "#CC0000"
 
   set_colors <- stats::setNames(VEGF_ROW_COLOR, pathway_label)
   set_order <- pathway_label

@@ -8,8 +8,8 @@
 #                    installer moves the package to the current release, because
 #                    the version decides numbers (ggpubr < 1.0.0 adjusts p across
 #                    a different set of rows, and FIG4G and ED6E move).
-#                    "== x": the version every panel in assembled/ was drawn
-#                    under. A different one is a WARN; the installer leaves it
+#                    "== x": the version the figure scripts are written for.
+#                    A different one is a WARN; the installer leaves it
 #                    alone, and outputs/panels/export_manifest.tsv records what
 #                    each PDF was drawn from.
 # install            the one-line R call that installs the package on its own.
@@ -51,7 +51,7 @@ latex2exp		install.packages("latex2exp")
 limma		BiocManager::install("limma")
 lme4		install.packages("lme4")
 MotrpacBicQC	>= 2.0.0	remotes::install_github("MoTrPAC/MotrpacBicQC")
-MotrpacHumanPreSuspensionAnalysis	== 2.0.8	remotes::install_github("MoTrPAC/MotrpacHumanPreSuspensionAnalysis")
+MotrpacHumanPreSuspensionAnalysis	== 2.0.9	remotes::install_github("MoTrPAC/MotrpacHumanPreSuspensionAnalysis")
 MotrpacHumanPreSuspensionData	== 2.0.3	remotes::install_github("MoTrPAC/MotrpacHumanPreSuspensionData")  (private: set GITHUB_PAT, or remotes::install_local("<path to the checkout>"))
 openxlsx		install.packages("openxlsx")
 org.Hs.eg.db		BiocManager::install("org.Hs.eg.db")

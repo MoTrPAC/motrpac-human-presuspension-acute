@@ -323,7 +323,7 @@
       "script": "figure_1/FIG1BC.R",
       "output": "outputs/panels/figure_1/FIG1BC_sampling_and_data.pdf",
       "width_in": 6,
-      "height_in": 3,
+      "height_in": 2.5,
       "seed": 0,
       "stochastic": [],
       "data_packages": [

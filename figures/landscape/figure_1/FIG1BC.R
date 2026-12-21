@@ -308,13 +308,13 @@ draw_fig1bc <- function(counts, asset_dir) {
   col_x1 <- col_x0 + CW
   col_mid <- (col_x0 + col_x1) / 2
 
-  D_DAY <- 1.8                                 # Day 1 / Day 2 line
-  D_BAR0 <- 3.6; D_BAR1 <- 8.4                 # timeline bar
-  D_HDR0 <- 14.6                               # header box top
-  D_ROW0 <- 21.6                               # first group band; as in panel B
+  D_DAY <- 1.5                                 # Day 1 / Day 2 line
+  D_BAR0 <- 3.0; D_BAR1 <- 7.2                 # timeline bar
+  D_HDR0 <- 10.5                               # header box top
+  D_ROW0 <- 16.4                               # first group band; as in panel B
   D_HDR1 <- D_ROW0                             # the header box sits on it
-  ROW_H <- 13; ROW_GAP <- 1.2                  # band height, gap between bands
-  CELL_PAD <- 0.6                              # icons and bars clear the band edge
+  ROW_H <- 12; ROW_GAP <- 1.0                  # band height, gap between bands
+  CELL_PAD <- 0.5                              # icons and bars clear the band edge
   ICON_FRAC <- 0.2                             # icon zone: left 20% of a cell
   BAR_PAD_R <- 1.0                             # bar zone right padding
 
@@ -324,9 +324,8 @@ draw_fig1bc <- function(counts, asset_dir) {
   row_d0 <- D_ROW0 + (seq_along(groups) - 1) * (ROW_H + ROW_GAP)
   names(row_d0) <- groups
   D_ROWS_END <- max(row_d0) + ROW_H
-  D_TICK_LAB <- D_ROWS_END + 2.7
-  D_AXIS_TITLE <- D_ROWS_END + 6.3
-  H <- D_ROWS_END + 8
+  D_TICK_LAB <- D_ROWS_END + 2.5               # tick labels and the axis title
+  H <- D_ROWS_END + 4.2
   Y <- function(d) H - d
 
   slot_h <- (ROW_H - 2 * CELL_PAD) / length(TISSUE_LEVELS) # one tissue in a cell
@@ -390,15 +389,15 @@ draw_fig1bc <- function(counts, asset_dir) {
   # straight angled run, and a short drop into the header box. `drop` is the
   # first drop's length. Post 10 drops further than Post 15-45, which starts
   # to its right, so the two long runs stay parallel instead of crossing.
-  DROP_IN <- 1.4                                     # last drop, into the box
+  DROP_IN <- 0.9                                     # last drop, into the box
   conn <- list(
-    list(from = ex0,              to = col_mid[1], drop = 1.2),
-    list(from = (ex0 + ex1) / 2,  to = col_mid[2], drop = 1.2),
-    list(from = ex1,              to = col_mid[3], drop = 1.2),
-    list(from = post_min(10),     to = col_mid[4], drop = 2.4),
-    list(from = post_min(30),     to = col_mid[5], drop = 1.0),
-    list(from = post_min(230),    to = col_mid[6], drop = 1.2),
-    list(from = day2$x1,          to = col_mid[7], drop = 1.2)
+    list(from = ex0,              to = col_mid[1], drop = 0.8),
+    list(from = (ex0 + ex1) / 2,  to = col_mid[2], drop = 0.8),
+    list(from = ex1,              to = col_mid[3], drop = 0.8),
+    list(from = post_min(10),     to = col_mid[4], drop = 1.6),
+    list(from = post_min(30),     to = col_mid[5], drop = 0.6),
+    list(from = post_min(230),    to = col_mid[6], drop = 0.8),
+    list(from = day2$x1,          to = col_mid[7], drop = 0.8)
   )
   conn_paths <- bind_rows(lapply(seq_along(conn), function(i) {
     cc <- conn[[i]]
@@ -508,7 +507,9 @@ draw_fig1bc <- function(counts, asset_dir) {
              colour = OUTLINE, linewidth = lw(0.4)) +
     annotate("text", x = ticks$x, y = Y(D_TICK_LAB), label = ticks$label,
              size = pt(FS_TICK), colour = "grey20") +
-    annotate("text", x = (LAB_W + W) / 2, y = Y(D_AXIS_TITLE),
+    # axis title on the tick-label line, under the group labels, ending
+    # just short of the first column's "0"
+    annotate("text", x = bar_x0[1] - 2.2, y = Y(D_TICK_LAB), hjust = 1,
              label = "Number of Samples", size = pt(FS_AXIS)) +
     scale_fill_manual(values = MotrpacHumanPreSuspensionAnalysis::HUMAN_OME_COLORS[OME_LEVELS],
                       limits = OME_LEVELS, drop = FALSE, name = NULL) +

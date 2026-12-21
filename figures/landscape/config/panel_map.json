@@ -55,7 +55,8 @@
       "title": "Study design and cohort overview",
       "panels": [
         "FIG1BC",
-        "FIG1C"
+        "FIG1C",
+        "FIG1DE"
       ],
       "not_built": [
         {
@@ -346,6 +347,32 @@
           "documented_in": "figure_1/FIG1BC_MERGE_PLAN.md"
         }
       ],
+      "co_generated_tables": []
+    },
+    {
+      "panel": "FIG1DE",
+      "figure_id": "FIG1",
+      "slug": "da_overview",
+      "title": "Percent of features DA per ome x tissue x group, cross-tissue UpSet, and pathways enriched in the three-tissue set (old FIG2A + FIG2B + FIG2Bii, redrawn for one 6.5 in row)",
+      "script": "figure_1/FIG1DE.R",
+      "output": "outputs/panels/figure_1/FIG1DE_da_overview.pdf",
+      "width_in": 6.5,
+      "height_in": 1.9,
+      "seed": 0,
+      "stochastic": [],
+      "data_packages": [
+        "MotrpacHumanPreSuspensionAnalysis"
+      ],
+      "external_inputs": [
+        {
+          "what": "Epigenomics differential-analysis tables, 5 files totalling 7.70 GB (ATAC muscle and PBMC, methylCap muscle, EDTA and adipose)",
+          "produced_by": "Downloaded by load_differential_analysis(epigen = TRUE) from the public CloudFront release, as for FIG2A. Only on the first run: the panel's input tables are then cached in staging/derived/fig1de_inputs.rds (FIG1DE_REFRESH=1 rebuilds).",
+          "env_var": null,
+          "status": "external",
+          "documented_in": "docs/external_dependencies.md"
+        }
+      ],
+      "needs_external_inputs": true,
       "co_generated_tables": []
     },
     {

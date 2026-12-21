@@ -17,12 +17,13 @@
 #
 # Needs consortium data access: load_qc(epigen = TRUE), as for FIG1C, but only
 # on the first run. The vial table is then cached in
-# staging/derived/fig1bc_vials.rds and later runs only redraw.
+# staging/derived/fig1bc_vials.rds. A rerun says when that cache was written
+# and asks whether to reload from the data (default: no, just redraw).
 #
 #   Rscript figures/landscape/figure_1/FIG1BC.R
 #
-# To reload from the data (e.g. after new QC files):
-#   FIG1BC_REFRESH=1 Rscript figures/landscape/figure_1/FIG1BC.R
+# To answer the question in advance: FIG1BC_REFRESH=1 reloads, =0 uses the
+# cache.
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -62,6 +63,7 @@ if (!nzchar(Sys.getenv("LANDSCAPE_ROOT", unset = ""))) {
   Sys.setenv(LANDSCAPE_ROOT = normalizePath(file.path(here, ".."), winslash = "/"))
 }
 source(file.path(here, "..", "lib", "panel_export.R"))
+source(file.path(here, "..", "lib", "input_cache.R"))
 
 # ---- shared ----------------------------------------------------------------
 
@@ -132,29 +134,21 @@ acute_vials <- function() {
 # acute_vials(), saved once so the drawing can be tweaked without the bucket
 # listing, the epigenomics download and the full load_qc() each run. The
 # vial table is small (one row per vial) and lives under staging/, which git
-# ignores. It is rebuilt when it is missing, when the installed data package
-# version differs from the one that wrote it, or when FIG1BC_REFRESH=1.
-# Counting happens after the cache, so edits to fig1bc_counts() apply at once.
+# ignores. On a rerun the script says when it was written and asks whether
+# to reload from the data (lib/input_cache.R); the default is no.
+# FIG1BC_REFRESH=1 / =0 answers in advance. Counting happens after the cache,
+# so edits to fig1bc_counts() apply at once.
 VIALS_CACHE <- file.path(landscape_root(), "staging", "derived", "fig1bc_vials.rds")
 
-cached_acute_vials <- function(path = VIALS_CACHE,
-                               refresh = Sys.getenv("FIG1BC_REFRESH") %in% c("1", "true", "TRUE")) {
-  data_version <- as.character(utils::packageVersion("MotrpacHumanPreSuspensionData"))
-  if (!refresh && file.exists(path)) {
-    cached <- readRDS(path)
-    if (identical(cached$data_version, data_version)) {
-      message(sprintf("FIG1BC: using cached vials from %s (written %s; set FIG1BC_REFRESH=1 to reload)",
-                      path, format(cached$written, "%Y-%m-%d %H:%M")))
-      return(cached$vials)
-    }
-    message(sprintf("FIG1BC: cached vials were written with data package %s, installed is %s; reloading",
-                    cached$data_version, data_version))
-  }
-  vials <- acute_vials()
-  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  saveRDS(list(vials = vials, data_version = data_version, written = Sys.time()), path)
-  message(sprintf("FIG1BC: saved vials to %s", path))
-  vials
+cached_acute_vials <- function(path = VIALS_CACHE) {
+  cached_inputs(
+    path = path,
+    build = acute_vials,
+    version = as.character(utils::packageVersion("MotrpacHumanPreSuspensionData")),
+    label = "FIG1BC",
+    env_var = "FIG1BC_REFRESH",
+    what = "Reload the QC data from the bucket (load_qc)"
+  )
 }
 
 #' Participants measured per group x timepoint x tissue x ome.

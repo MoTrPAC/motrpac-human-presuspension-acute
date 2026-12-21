@@ -54,6 +54,7 @@
       "folder": "figure_1",
       "title": "Study design and cohort overview",
       "panels": [
+        "FIG1BC",
         "FIG1C"
       ],
       "not_built": [
@@ -314,6 +315,39 @@
     }
   ],
   "panels": [
+    {
+      "panel": "FIG1BC",
+      "figure_id": "FIG1",
+      "slug": "sampling_and_data",
+      "title": "Sampling timeline with samples measured per ome, tissue, exercise group and timepoint (merged B + C; candidate to replace FIG1B and FIG1C)",
+      "script": "figure_1/FIG1BC.R",
+      "output": "outputs/panels/figure_1/FIG1BC_sampling_and_data.pdf",
+      "width_in": 6,
+      "height_in": 3,
+      "seed": 0,
+      "stochastic": [],
+      "data_packages": [
+        "MotrpacHumanPreSuspensionData",
+        "MotrpacHumanPreSuspensionAnalysis"
+      ],
+      "external_inputs": [
+        {
+          "what": "ATAC-seq and methylCap-seq QC objects, downloaded into EPIGEN_QC_DIR by load_qc(epigen = TRUE)",
+          "produced_by": "Downloaded at run time by load_qc(epigen = TRUE) from the c2.0 data-hub prefix gs://motrpac-data-hub/analysis/human-precovid-sed-adu/c2.0, and cached under the directory EPIGEN_QC_DIR names. Neither data package ships them.",
+          "env_var": null,
+          "status": "derived",
+          "documented_in": "docs/external_dependencies.md"
+        },
+        {
+          "what": "Group icons (BioRender, credited in the figure legend) and tissue icons, as transparent PNGs",
+          "produced_by": "Vendored in figure_1/assets/biorender/group_{RE,EE,CON}.png and figure_1/assets/icons/{blood,adipose,muscle}.png",
+          "env_var": null,
+          "status": "vendored",
+          "documented_in": "figure_1/FIG1BC_MERGE_PLAN.md"
+        }
+      ],
+      "co_generated_tables": []
+    },
     {
       "panel": "FIG1C",
       "figure_id": "FIG1",

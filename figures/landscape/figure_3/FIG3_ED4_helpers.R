@@ -601,10 +601,32 @@ clinical_omics_ora <- function(trait, tissue, ome) {
 
 # ---- the VO2peak dumbbell panels --------------------------------------------
 
-# Row cap. The panels are drawn from every transcript in the fit, so this is
-# what keeps them a readable size. Applied on |t|, so it is symmetric in the
-# sign of the VO2peak association — see vo2max_panel_rows().
-VO2MAX_MAX_ROWS <- 70
+# Row budgets, the same for every category so the three columns line up. The
+# panels are drawn from every transcript in the fit; these are what keep them
+# a readable size at print (5 pt gene labels, one row ~1.7 mm). Applied on |t|,
+# so they are symmetric in the sign of the VO2peak association — see
+# vo2max_panel_rows().
+#
+#   VO2MAX_ROWS_EARLY  post 15 min and post 3.5 hr together. The two share one
+#                      budget, so a category with little at 15 min (EE-specific,
+#                      RE-specific) spends it at 3.5 hr; the section as a whole
+#                      is the same height in every column.
+#   VO2MAX_ROWS_LATE   post 24 hr, so the 24 hr blocks line up exactly.
+#
+# A category with fewer qualifying transcripts than a budget is padded with
+# blank rows rather than drawn shorter, which would break the alignment.
+VO2MAX_ROWS_EARLY <- 35
+VO2MAX_ROWS_LATE <- 30
+# The mitochondrially encoded transcripts drawn; any other MT- gene is left
+# out of every block (see vo2max_panel_rows()). Chosen by hand: one subunit
+# from each of complexes I, III and IV.
+VO2MAX_MT_KEEP <- c("MT-CO2", "MT-CYB", "MT-ND3")
+VO2MAX_EARLY_TIMEPOINTS <- c("post_15_30_45_min", "post_3.5_4_hr")
+VO2MAX_LATE_TIMEPOINTS <- "post_24_hr"
+
+# Printed sizes, pt.
+VO2MAX_FS_GENE <- 5
+VO2MAX_FS <- 6
 
 # Z-score axis, fixed rather than derived from each block's own range. The three
 # response categories are read side by side, so a segment has to mean the same
@@ -667,11 +689,36 @@ vo2max_panel_rows <- function(panel) {
          paste(sort(unknown), collapse = ", "), call. = FALSE)
   }
 
-  # The 70 STRONGEST VO2peak associations in either direction, applied to the
-  # whole category before the timepoint split — the position the legacy's cap
-  # occupied, ordered differently.
+  # Transcripts with no gene symbol (labelled by their ENSG id) are left out
+  # before the budgets are spent, so the next-strongest transcript takes the
+  # row rather than an id nobody can read at print size.
+  combined$gene_symbol <- as.character(combined$gene_symbol)
+  no_symbol <- is.na(combined$gene_symbol) | !nzchar(combined$gene_symbol) |
+    grepl("^ENSG", combined$gene_symbol)
+  if (any(no_symbol)) {
+    message(sprintf("        FIG3EFG %s: %d row(s) with no gene symbol left out",
+                    panel, sum(no_symbol)))
+  }
+  combined <- combined[!no_symbol, , drop = FALSE]
+
+  # The mitochondrially encoded transcripts move together and, where they
+  # qualify, crowd a block with one signal (seven of them in shared, post 15
+  # min). Only the ones in VO2MAX_MT_KEEP are drawn; the rows the others would
+  # take go to other transcripts.
+  is_mt <- grepl("^MT-", combined$gene_symbol)
+  drop_mt <- is_mt & !combined$gene_symbol %in% VO2MAX_MT_KEEP
+  if (any(drop_mt)) {
+    message(sprintf("        FIG3EFG %s: %d MT- row(s) left out (%s)", panel, sum(drop_mt),
+                    paste(sort(unique(combined$gene_symbol[drop_mt])), collapse = ", ")))
+    combined <- combined[!drop_mt, , drop = FALSE]
+  }
+
+  # The STRONGEST VO2peak associations in either direction, within each of the
+  # two row budgets. The budgets replace the earlier single 70-row cap on the
+  # whole category, which left the timepoint blocks uneven across categories.
   #
-  # The legacy did `arrange(t_stat) %>% dplyr::slice(1:70)`
+  # That cap's history, for the record: the legacy did
+  # `arrange(t_stat) %>% dplyr::slice(1:70)`
   # (precovid-analyses PR #103,
   # figure_3/vo2max_dumbbell_plot_combined.R:137-138, :156-157, :175-176).
   # arrange() sorts ASCENDING, so that keeps the most NEGATIVE associations
@@ -682,18 +729,19 @@ vo2max_panel_rows <- function(panel) {
   # and shared from 64.3% to 12.9% — tile columns uniformly blue for a reason
   # nothing on the figure disclosed.
   #
-  # Ordering on -abs(t_stat) keeps the same 70-row budget and spends it on
-  # effect size instead of sign.
+  # Ordering on -abs(t_stat) spends each budget on effect size instead of sign.
   combined <- combined[order(-abs(combined$t_stat)), , drop = FALSE]
-  if (nrow(combined) > VO2MAX_MAX_ROWS) {
-    combined <- combined[seq_len(VO2MAX_MAX_ROWS), , drop = FALSE]
+  take <- function(timepoints, budget, section) {
+    pool <- combined[combined$Timepoint %in% timepoints, , drop = FALSE]
+    kept <- pool[seq_len(min(nrow(pool), budget)), , drop = FALSE]
+    message(sprintf("        FIG3EFG %s, %s: %d qualifying, %d drawn (budget %d)",
+                    panel, section, nrow(pool), nrow(kept), budget))
+    kept
   }
-
-  # Rows with no gene symbol are labelled by feature_id. The curated list used
-  # to remove them implicitly; without it they reach the axis.
-  combined$gene_symbol <- as.character(combined$gene_symbol)
-  no_symbol <- is.na(combined$gene_symbol) | !nzchar(combined$gene_symbol)
-  combined$gene_symbol[no_symbol] <- as.character(combined$feature_id[no_symbol])
+  combined <- rbind(
+    take(VO2MAX_EARLY_TIMEPOINTS, VO2MAX_ROWS_EARLY, "post 15 min + 3.5 hr"),
+    take(VO2MAX_LATE_TIMEPOINTS, VO2MAX_ROWS_LATE, "post 24 hr")
+  )
 
   by_timepoint <- lapply(names(VO2MAX_TIMEPOINTS), function(tp) {
     rows <- combined[combined$Timepoint == tp, , drop = FALSE]
@@ -707,7 +755,7 @@ vo2max_panel_rows <- function(panel) {
   stats::setNames(by_timepoint, unname(VO2MAX_TIMEPOINTS))
 }
 
-# ---- drawing one dumbbell panel ---------------------------------------------
+# ---- drawing the dumbbell blocks --------------------------------------------
 
 VO2MAX_CONTRAST_COLORS <- c("EE vs. CON" = "#d95f02", "RE vs. CON" = "#1b9e77")
 VO2MAX_SIG_COLORS <- c("Significant" = "black", "Not significant" = "grey60")
@@ -715,50 +763,86 @@ VO2MAX_SIG_COLORS <- c("Significant" = "black", "Not significant" = "grey60")
 #' One timepoint's dumbbell row block: the VO2peak tile column beside the
 #' EE/RE segment plot.
 #'
-#' @param rows One element of vo2max_panel_rows().
+#' @param rows One element of vo2max_panel_rows(); may have no rows.
+#' @param n_slots Rows of height the block occupies, at least nrow(rows). The
+#'   slots a block does not fill are left blank at its foot, so a category with
+#'   fewer transcripts keeps the three columns aligned.
 #' @param x_limits,t_limits Shared across all nine FIG3EFG blocks, so the blocks
 #'   are comparable down and across the grid.
-vo2max_row_block <- function(rows, x_limits, t_limits,
-                             title = NULL, show_x_title = FALSE) {
-  y_limits <- range(rows$row_num) + c(-0.5, 0.5)
+#' @param show_x_axis Only the bottom block of a column carries the z axis.
+vo2max_row_block <- function(rows, n_slots, x_limits, t_limits,
+                             title = NULL, show_x_axis = FALSE) {
+  fs <- VO2MAX_FS
+  n <- nrow(rows)
+  n_slots <- max(n_slots, n, 1L)
+  y_limits <- c(0.5, n_slots + 0.5)
+
+  title_theme <- ggplot2::theme(
+    plot.title = ggplot2::element_text(size = fs, face = "italic", hjust = 0,
+                                       margin = ggplot2::margin(0, 0, 0.6, 0)),
+    plot.title.position = "plot"
+  )
+
+  if (n == 0) {
+    # Nothing in this category at this timepoint: the title and a "none" in
+    # the slot, so the block still takes its place in the column.
+    return(
+      ggplot2::ggplot() +
+        ggplot2::annotate("text", x = 0, y = n_slots, label = "none",
+                          size = VO2MAX_FS_GENE / ggplot2::.pt, colour = "grey45",
+                          fontface = "italic") +
+        ggplot2::scale_x_continuous(limits = x_limits, expand = c(0, 0)) +
+        ggplot2::scale_y_continuous(limits = y_limits, expand = c(0, 0)) +
+        ggplot2::ggtitle(title) +
+        ggplot2::theme_void() +
+        title_theme +
+        ggplot2::theme(plot.margin = ggplot2::margin(1, 1, 1, 1))
+    )
+  }
+
+  # Rows are numbered in ascending order of the sort contrast's z, and drawn
+  # bottom to top, so the largest positive exercise effect is at the top of the
+  # block and the most negative at its foot, as in the original panels. The
+  # unfilled slots sit below the block's rows.
+  rows$y <- n_slots - n + rows$row_num
 
   vo2_tile <- ggplot2::ggplot(rows,
-                              ggplot2::aes(x = 1, y = .data$row_num,
+                              ggplot2::aes(x = 1, y = .data$y,
                                            fill = .data$t_stat)) +
-    ggplot2::geom_point(shape = 22, size = 6, color = "grey30", stroke = 0.25) +
+    ggplot2::geom_tile(width = 0.9, height = 0.86, colour = "grey30",
+                       linewidth = 0.15) +
     ggplot2::scale_fill_gradient2(
       low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
       limits = t_limits,
-      name = expression(atop("VO"[2] * "peak", "association")),
-      guide = ggplot2::guide_colorbar(order = 4)
+      name = "VO2peak association",
+      guide = ggplot2::guide_colorbar(
+        order = 4,
+        theme = ggplot2::theme(legend.key.width = grid::unit(14, "mm"),
+                               legend.key.height = grid::unit(1.6, "mm")))
     ) +
-    ggplot2::scale_x_continuous(limits = c(0.5, 1.5), breaks = 1,
-                                labels = expression("VO"[2] * "peak"),
-                                position = "top") +
-    ggplot2::scale_y_continuous(limits = y_limits, breaks = rows$row_num,
+    ggplot2::scale_x_continuous(limits = c(0.5, 1.5), breaks = NULL,
+                                expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(limits = y_limits, breaks = rows$y,
                                 labels = rows$gene_symbol, expand = c(0, 0)) +
     ggplot2::labs(x = NULL, y = NULL) +
-    ggplot2::theme_minimal() +
+    ggplot2::ggtitle(title) +
+    ggplot2::theme_minimal(base_size = fs) +
     ggplot2::theme(
       panel.grid = ggplot2::element_blank(),
       axis.ticks = ggplot2::element_blank(),
-      axis.text.y = ggplot2::element_text(size = 10),
-      axis.text.x.top = ggplot2::element_text(angle = 90, hjust = 0.5,
-                                              vjust = 0.5, face = "bold",
-                                              size = 10),
-      legend.position = "right",
-      plot.margin = ggplot2::margin(5, 8, 5, 4),
-      plot.title = ggplot2::element_text(size = 14, face = "italic")
+      axis.text.y = ggplot2::element_text(size = VO2MAX_FS_GENE, colour = "black",
+                                          margin = ggplot2::margin(0, 0.4, 0, 0)),
+      plot.margin = ggplot2::margin(1, 0.3, 1, 0)
     ) +
-    ggplot2::ggtitle(title)
+    title_theme
 
   points <- dplyr::bind_rows(
-    data.frame(row_num = rows$row_num, contrast = "EE vs. CON",
+    data.frame(y = rows$y, contrast = "EE vs. CON",
                z = rows[["z.std_EE-CON"]],
                sig = ifelse(rows[["is_sig_EE-CON"]], "Significant",
                             "Not significant"),
                stringsAsFactors = FALSE),
-    data.frame(row_num = rows$row_num, contrast = "RE vs. CON",
+    data.frame(y = rows$y, contrast = "RE vs. CON",
                z = rows[["z.std_RE-CON"]],
                sig = ifelse(rows[["is_sig_RE-CON"]], "Significant",
                             "Not significant"),
@@ -771,84 +855,98 @@ vo2max_row_block <- function(rows, x_limits, t_limits,
   # Two zero-size, fully transparent layers carrying only the legend keys. The
   # real point layers are split by significance so the two can take different
   # borders, which means neither can produce a complete legend on its own.
-  legend_anchor <- data.frame(x = 0, row_num = min(rows$row_num))
+  legend_anchor <- data.frame(x = 0, y = min(rows$y))
 
-  dumbbell <- ggplot2::ggplot(rows, ggplot2::aes(y = .data$row_num)) +
-    ggplot2::geom_hline(yintercept = rows$row_num, linetype = "dotted",
-                        color = "grey85", linewidth = 0.3) +
+  dumbbell <- ggplot2::ggplot(rows, ggplot2::aes(y = .data$y)) +
+    ggplot2::geom_hline(yintercept = rows$y, linetype = "dotted",
+                        color = "grey85", linewidth = 0.15) +
+    ggplot2::geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.5,
+                        linewidth = 0.25) +
     ggplot2::geom_segment(
       ggplot2::aes(x = .data$`z.std_EE-CON`, xend = .data$`z.std_RE-CON`,
-                   yend = .data$row_num),
-      color = "grey45", linewidth = 0.8
+                   yend = .data$y),
+      color = "grey45", linewidth = 0.3
     ) +
     ggplot2::geom_point(
       data = points[points$sig == "Significant", ],
       ggplot2::aes(x = .data$z, fill = .data$contrast),
-      shape = 21, color = "black", size = 6, stroke = 1.2, show.legend = FALSE
+      shape = 21, color = "black", size = 1.1, stroke = 0.35, show.legend = FALSE
     ) +
     ggplot2::geom_point(
       data = points[points$sig == "Not significant", ],
       ggplot2::aes(x = .data$z, fill = .data$contrast),
-      shape = 21, color = "grey60", size = 6, stroke = 0.4, alpha = 0.5,
+      shape = 21, color = "grey60", size = 1.1, stroke = 0.15, alpha = 0.5,
       show.legend = FALSE
     ) +
     ggplot2::geom_point(
       data = data.frame(contrast = factor(names(VO2MAX_CONTRAST_COLORS),
                                           levels = names(VO2MAX_CONTRAST_COLORS)),
-                        x = legend_anchor$x, row_num = legend_anchor$row_num),
-      ggplot2::aes(x = .data$x, y = .data$row_num, fill = .data$contrast),
+                        x = legend_anchor$x, y = legend_anchor$y),
+      ggplot2::aes(x = .data$x, y = .data$y, fill = .data$contrast),
       shape = 21, color = "black", size = 0, alpha = 0, show.legend = TRUE
     ) +
     ggplot2::geom_point(
       data = data.frame(sig = factor(names(VO2MAX_SIG_COLORS),
                                      levels = names(VO2MAX_SIG_COLORS)),
-                        x = legend_anchor$x, row_num = legend_anchor$row_num),
-      ggplot2::aes(x = .data$x, y = .data$row_num, color = .data$sig),
+                        x = legend_anchor$x, y = legend_anchor$y),
+      ggplot2::aes(x = .data$x, y = .data$y, color = .data$sig),
       shape = 21, fill = "white", size = 0, alpha = 0, show.legend = TRUE
     ) +
     ggplot2::scale_fill_manual(
       values = VO2MAX_CONTRAST_COLORS, limits = names(VO2MAX_CONTRAST_COLORS),
       drop = FALSE, name = "Contrast",
-      guide = ggplot2::guide_legend(order = 2, override.aes = list(
+      guide = ggplot2::guide_legend(order = 2, nrow = 1, override.aes = list(
         shape = 21, fill = unname(VO2MAX_CONTRAST_COLORS), color = "black",
-        size = 8, alpha = 1))
+        size = 1.8, alpha = 1, stroke = 0.35))
     ) +
     ggplot2::scale_color_manual(
       values = VO2MAX_SIG_COLORS, limits = names(VO2MAX_SIG_COLORS),
       drop = FALSE, name = "Significance",
-      guide = ggplot2::guide_legend(order = 3, override.aes = list(
+      guide = ggplot2::guide_legend(order = 3, nrow = 1, override.aes = list(
         shape = 21, fill = "white", color = c("black", "grey60"),
-        size = c(8, 8), alpha = c(1, 1), stroke = c(1.3, 0.4)))
+        size = c(1.8, 1.8), alpha = c(1, 1), stroke = c(0.5, 0.2)))
     ) +
-    ggplot2::geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.5) +
-    ggplot2::scale_y_continuous(limits = y_limits, breaks = rows$row_num,
+    ggplot2::scale_y_continuous(limits = y_limits, breaks = rows$y,
                                 labels = NULL, expand = c(0, 0)) +
+    ggplot2::scale_x_continuous(breaks = c(-10, -5, 0, 5, 10)) +
     ggplot2::coord_cartesian(xlim = x_limits, clip = "off") +
-    ggplot2::labs(x = if (show_x_title) "Z-score" else NULL, y = NULL) +
-    ggplot2::theme_minimal() +
+    ggplot2::labs(x = if (show_x_axis) "Z-score" else NULL, y = NULL) +
+    ggplot2::theme_minimal(base_size = fs) +
     ggplot2::theme(
-      axis.text.x = ggplot2::element_text(size = 12),
-      axis.title.x = ggplot2::element_text(size = 12),
+      axis.text.x = if (show_x_axis) ggplot2::element_text(size = fs, colour = "black")
+                    else ggplot2::element_blank(),
+      axis.title.x = ggplot2::element_text(size = fs, margin = ggplot2::margin(0.5, 0, 0, 0)),
+      axis.ticks.x = if (show_x_axis) ggplot2::element_line(linewidth = 0.25)
+                     else ggplot2::element_blank(),
+      axis.ticks.length.x = grid::unit(0.6, "mm"),
       axis.ticks.y = ggplot2::element_blank(),
-      panel.grid.major.y = ggplot2::element_blank(),
-      panel.grid.minor.y = ggplot2::element_blank(),
-      legend.position = "right",
-      legend.box = "vertical",
-      plot.margin = ggplot2::margin(5, 5, 5, 4),
-      legend.title = ggplot2::element_text(size = 14),
-      legend.text = ggplot2::element_text(size = 14)
+      panel.grid = ggplot2::element_blank(),
+      plot.margin = ggplot2::margin(1, 1, 1, 0.6)
     )
 
-  vo2_tile + dumbbell + patchwork::plot_layout(ncol = 2, widths = c(0.05, 1))
+  vo2_tile + dumbbell + patchwork::plot_layout(ncol = 2, widths = c(0.1, 1))
 }
 
 #' FIG3EFG: the three response categories side by side, the three timepoints
 #' down, with one legend, one z axis and one VO2peak colour scale for all nine
 #' blocks.
-vo2max_dumbbell_combined <- function() {
+#'
+#' Rows line up across the columns: every column gives post 15 min and
+#' post 3.5 hr together the same number of rows, and post 24 hr the same
+#' number, so the 24 hr blocks start at the same height and are row-for-row
+#' aligned. Within the early section the split between 15 min and 3.5 hr
+#' follows each category's data.
+#'
+#' @param rows A named list by category of vo2max_panel_rows(); computed when
+#'   NULL. Passed in only to draw from stand-in data.
+vo2max_dumbbell_combined <- function(rows = NULL) {
   categories <- names(VO2MAX_PANELS)
   timepoints <- unname(VO2MAX_TIMEPOINTS)
-  rows <- stats::setNames(lapply(categories, vo2max_panel_rows), categories)
+  early_tps <- unname(VO2MAX_TIMEPOINTS[VO2MAX_EARLY_TIMEPOINTS])
+  late_tps <- unname(VO2MAX_TIMEPOINTS[VO2MAX_LATE_TIMEPOINTS])
+  if (is.null(rows)) {
+    rows <- stats::setNames(lapply(categories, vo2max_panel_rows), categories)
+  }
 
   n_rows <- vapply(categories, function(category) {
     vapply(timepoints, function(tp) nrow(rows[[category]][[tp]]), integer(1))
@@ -879,36 +977,43 @@ vo2max_dumbbell_combined <- function() {
   all_t <- unlist(lapply(blocks_with_rows, function(df) df$t_stat))
   t_abs <- ceiling(max(abs(all_t), na.rm = TRUE))
 
-  # A grid row is one timepoint across all three categories, as tall as the
-  # category with the most rows there. A timepoint no category has rows at is
-  # dropped; an empty block within a kept row is left blank under its title.
-  heights <- apply(n_rows, 1, max)
-  kept <- timepoints[heights > 0]
-  if (length(kept) < length(timepoints)) {
-    message("        FIG3EFG: no rows at ",
-            paste(setdiff(timepoints, kept), collapse = ", "))
+  # Slots per block. An empty block keeps one slot for its "none". The two
+  # sections are then made the same height in every column: the budget, or
+  # more if a column's own blocks need it.
+  slots <- apply(pmax(n_rows, 1L), 2, identity)
+  early_total <- max(VO2MAX_ROWS_EARLY, colSums(slots[early_tps, , drop = FALSE]))
+  late_total <- max(VO2MAX_ROWS_LATE, colSums(slots[late_tps, , drop = FALSE]))
+  # Padding goes to the last block of each section.
+  for (category in categories) {
+    e <- slots[early_tps, category]
+    slots[early_tps[length(early_tps)], category] <- e[length(e)] + early_total - sum(e)
+    l <- slots[late_tps, category]
+    slots[late_tps[length(late_tps)], category] <- l[length(l)] + late_total - sum(l)
   }
 
-  blocks <- list()
-  for (tp in kept) {
-    for (category in categories) {
-      title <- sprintf("%s (%s)", VO2MAX_PANELS[[category]]$title, tp)
-      df <- rows[[category]][[tp]]
-      blocks[[length(blocks) + 1]] <- if (nrow(df) == 0) {
-        message("        FIG3EFG: no rows for ", title)
-        ggplot2::ggplot() + ggplot2::theme_void() + ggplot2::ggtitle(title)
-      } else {
-        vo2max_row_block(df, VO2MAX_X_LIMITS, c(-t_abs, t_abs), title = title)
-      }
-    }
-  }
+  columns <- lapply(categories, function(category) {
+    blocks <- lapply(timepoints, function(tp) {
+      vo2max_row_block(rows[[category]][[tp]], slots[tp, category],
+                       VO2MAX_X_LIMITS, c(-t_abs, t_abs),
+                       title = sprintf("%s (%s)", VO2MAX_PANELS[[category]]$title, tp),
+                       show_x_axis = identical(tp, timepoints[length(timepoints)]))
+    })
+    patchwork::wrap_plots(blocks, ncol = 1, heights = slots[, category])
+  })
 
-  patchwork::wrap_plots(blocks, ncol = length(categories), guides = "collect",
-                        heights = heights[heights > 0]) +
-    patchwork::plot_annotation(
-      caption = "Z-score",
-      theme = ggplot2::theme(
-        plot.caption = ggplot2::element_text(hjust = 0.5, size = 18)
-      )
+  fs <- VO2MAX_FS
+  patchwork::wrap_plots(columns, nrow = 1) +
+    patchwork::plot_layout(guides = "collect") &
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.box = "horizontal",
+      legend.title.position = "top",
+      legend.title = ggplot2::element_text(size = fs, face = "bold"),
+      legend.text = ggplot2::element_text(size = fs),
+      legend.key.size = grid::unit(2.2, "mm"),
+      legend.key.spacing.x = grid::unit(0.8, "mm"),
+      legend.spacing.x = grid::unit(3, "mm"),
+      legend.margin = ggplot2::margin(0, 0, 0, 0),
+      legend.box.spacing = grid::unit(1, "mm")
     )
 }

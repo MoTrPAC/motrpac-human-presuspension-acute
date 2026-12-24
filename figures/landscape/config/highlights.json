@@ -23,6 +23,29 @@
   ],
   "schema_version": "1.0.0",
   "pathways": {
+    "FIG3B": {
+      "panels": ["FIG3B"],
+      "match_on": "set",
+      "provenance": "Trimmed from FIG3B's top 15 per arm for print size (2026-12): dropped the 7 terms whose labels were truncated and 7 that repeat a concept kept here (ENVELOPE, MITOCHONDRIAL_ENVELOPE, ORGANELLE_INNER_MEMBRANE, ORGANIC_ACID_METABOLIC_PROCESS, CELL_CYCLE, DNA_BIOSYNTHETIC_PROCESS, NUCLEAR_EXPORT). set is the panel's printed label (set_short, database prefix removed).",
+      "sets": [
+        {"set": "MITOCHONDRION"},
+        {"set": "Metabolism"},
+        {"set": "SMALL_MOLECULE_METABOLIC_PROCESS"},
+        {"set": "MITOCHONDRIAL_MATRIX"},
+        {"set": "CELLULAR_RESPIRATION"},
+        {"set": "Metals and cofactors"},
+        {"set": "Carbohydrate metabolism"},
+        {"set": "FATTY_ACID_CATABOLIC_PROCESS"},
+        {"set": "RNA_POLYMERASE_II_TRANSCRIPTION"},
+        {"set": "CELL_CYCLE_MITOTIC"},
+        {"set": "TRANSCRIPTION_REGULATOR_ACTIVITY"},
+        {"set": "DNA_METABOLIC_PROCESS"},
+        {"set": "SEQUENCE_SPECIFIC_DNA_BINDING"},
+        {"set": "NUCLEAR_TRANSPORT"},
+        {"set": "CHROMOSOME"},
+        {"set": "S_PHASE"}
+      ]
+    },
     "FIG2Bii": {
       "panels": ["FIG2Bii"],
       "match_on": "set",

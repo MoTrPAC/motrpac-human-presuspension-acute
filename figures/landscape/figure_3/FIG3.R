@@ -164,8 +164,8 @@ draw_fig3a <- function(categorized) {
     scale_fill_manual(values = category_colors, name = "Significant in") +
     guides(fill = guide_legend(nrow = 1, override.aes = list(size = 1.6, stroke = 0.3))) +
     labs(
-      x = "logFC (EE vs Control)",
-      y = "logFC (RE vs Control)",
+      x = "logFC (EE vs CON)",
+      y = "logFC (RE vs CON)",
       title = NULL
     ) +
     facet_grid(~ tissue) +
@@ -200,19 +200,19 @@ draw_fig3a <- function(categorized) {
         c(sig_contrast, sig_ee_single, sig_re_single), ~ . == "Sig"
       )) |>
       dplyr::rename(
-        EE_vs_RE    = sig_contrast,
-        EE_vs_Ctrl  = sig_ee_single,
-        RE_vs_Ctrl  = sig_re_single
+        `EE vs RE`  = sig_contrast,
+        `EE vs CON` = sig_ee_single,
+        `RE vs CON` = sig_re_single
       ) |>
       # Drop features significant in none of the three comparisons.
-      dplyr::filter(EE_vs_RE | EE_vs_Ctrl | RE_vs_Ctrl)
+      dplyr::filter(`EE vs RE` | `EE vs CON` | `RE vs CON`)
 
     # upset_query() errors on an intersection a tissue has no members for, so
     # the triple intersection is only queried where it exists.
     custom_colors <- list(
-      color_intersection(c("EE_vs_RE", "EE_vs_Ctrl"), "Only EE"),
-      color_intersection(c("EE_vs_RE", "RE_vs_Ctrl"), "Only RE"),
-      color_intersection("EE_vs_RE", "Neither")
+      color_intersection(c("EE vs RE", "EE vs CON"), "Only EE"),
+      color_intersection(c("EE vs RE", "RE vs CON"), "Only RE"),
+      color_intersection("EE vs RE", "Neither")
     )
 
     # The two intersections no category colours (significant against control
@@ -220,10 +220,10 @@ draw_fig3a <- function(categorized) {
     # black counts read. Queried only where the bar is drawn: upset_query()
     # errors on an intersection below min_size.
     only_set <- function(set) {
-      others <- setdiff(c("EE_vs_RE", "EE_vs_Ctrl", "RE_vs_Ctrl"), set)
+      others <- setdiff(c("EE vs RE", "EE vs CON", "RE vs CON"), set)
       sum(df_tiss[[set]] & !df_tiss[[others[1]]] & !df_tiss[[others[2]]])
     }
-    for (set in c("RE_vs_Ctrl", "EE_vs_Ctrl")) {
+    for (set in c("RE vs CON", "EE vs CON")) {
       if (only_set(set) >= 3) {
         custom_colors[[length(custom_colors) + 1L]] <- upset_query(
           intersect = set, fill = "grey78", color = "grey78",
@@ -236,24 +236,24 @@ draw_fig3a <- function(categorized) {
       # Appended by length rather than at a fixed index, so adding an entry to
       # the list above cannot silently overwrite this one.
       custom_colors[[length(custom_colors) + 1L]] <- color_intersection(
-        c("EE_vs_RE", "EE_vs_Ctrl", "RE_vs_Ctrl"), "Both Groups"
+        c("EE vs RE", "EE vs CON", "RE vs CON"), "Both Groups"
       )
     }
 
     ComplexUpset::upset(
       df_tiss,
-      intersect = c("EE_vs_RE", "EE_vs_Ctrl", "RE_vs_Ctrl"),
+      intersect = c("EE vs RE", "EE vs CON", "RE vs CON"),
       # Intersections are listed explicitly and neither they nor the sets are
       # re-sorted, so every tissue uses the same column order.
       sort_intersections = FALSE,
       sort_sets = FALSE,
       intersections = list(
-        c("EE_vs_RE", "EE_vs_Ctrl", "RE_vs_Ctrl"),
-        c("RE_vs_Ctrl", "EE_vs_RE"),
-        c("EE_vs_Ctrl", "EE_vs_RE"),
-        "EE_vs_RE",
-        "RE_vs_Ctrl",
-        "EE_vs_Ctrl"
+        c("EE vs RE", "EE vs CON", "RE vs CON"),
+        c("RE vs CON", "EE vs RE"),
+        c("EE vs CON", "EE vs RE"),
+        "EE vs RE",
+        "RE vs CON",
+        "EE vs CON"
       ),
       name = NULL,
       encode_sets = FALSE,

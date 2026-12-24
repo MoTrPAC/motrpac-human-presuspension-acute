@@ -477,8 +477,11 @@ draw_fig1de <- function(inp) {
              colour = OUTLINE, linewidth = lw(0.35)) +
     annotate("text", x = p_tick_df$x, y = Y(D_PAXIS + 2.0),
              label = format(p_tick_df$v, trim = TRUE), size = pt(FS_SMALL)) +
+    # Plain text, not plotmath: plotmath draws its minus from the Symbol font,
+    # which base pdf() references without embedding (so some viewers drop the
+    # minus), and shrinks the subscript "10" to 4 pt.
     annotate("text", x = (BAR_X0 + BAR_X1) / 2, y = Y(D_PAXIS + 4.9),
-             label = "-log[10](p)", parse = TRUE, size = pt(FS)) +
+             label = "-log10(p)", size = pt(FS)) +
 
     coord_fixed(ratio = 1, xlim = c(0, W), ylim = c(0, H),
                 expand = FALSE, clip = "off") +

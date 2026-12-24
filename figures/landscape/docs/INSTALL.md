@@ -199,6 +199,22 @@ Every variable `config/landscape.env` declares is honoured, so the checks look w
 panels will: `EPIGEN_QC_DIR`, `PLIER_DIR`, `QUANT_BUCKET`, `GSUTIL` and the fit overrides.
 `PREFLIGHT_REPORT=<path>` moves the report.
 
+### Assembling figures (optional, Python)
+
+`assemble/assemble.py` places a figure's panel PDFs on one page, as vector and at 100%, from
+a layout file in `assemble/layouts/`, and adds the panel letters. It is the only Python in
+the pipeline and needs Python 3.9+ with one package:
+
+```
+pip install pypdf
+python figures/landscape/assemble/assemble.py figure_3
+```
+
+It writes `outputs/assembled/<figure>.pdf` and stops if a panel has not been built or its
+size differs from `config/panel_map.json`. Panels made outside this repository (BioRender
+art, the Figure 1 data-access panel) are read from `figure_1/assets/`; `--asset ID=PATH`
+points one at another file.
+
 ## 5. Docker
 
 The same environment as an image, built from the same manifest by the same installer,

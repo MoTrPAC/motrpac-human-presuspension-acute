@@ -1,0 +1,21 @@
+{
+  "$comment": "Figure 1, one 6.5 x 8 in page. a is the BioRender study-design art (its own 'a' is left out so every letter is drawn here at one size); b is FIG1BC; c-d is FIG1DE (heatmap, then UpSet with pathways); e is the data-access panel made outside this repo. panelA.pdf's crop box carries blank margin above the drawing, hence its negative top and bleed_ok.",
+  "output": "Figure1_Overview.pdf",
+  "page_in": [6.5, 8.0],
+  "label_pt": 8,
+  "panels": [
+    {"id": "a",  "file": "figure_1/assets/biorender/panelA.pdf", "x": 0, "top": -0.08,
+     "bleed_ok": true, "omit": [0.06, 0.12, 0.175, 0.25]},
+    {"id": "b",  "panel": "FIG1BC", "x": 0.25, "top": 2.19},
+    {"id": "cd", "panel": "FIG1DE", "x": 0,    "top": 4.73},
+    {"id": "data_access", "file": "figure_1/assets/external/motrpac_data_access_6.5x1.4.pdf",
+     "x": 0, "top": 6.6}
+  ],
+  "labels": [
+    {"text": "a", "x": 0.02, "top": 0.03},
+    {"text": "b", "x": 0.02, "top": 2.24},
+    {"text": "c", "x": 0.02, "top": 4.73},
+    {"text": "d", "x": 2.17, "top": 4.73},
+    {"text": "e", "x": 0.02, "top": 6.62}
+  ]
+}

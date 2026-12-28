@@ -32,8 +32,32 @@ suppressPackageStartupMessages({
   library(MotrpacHumanPreSuspensionAnalysis)
 })
 
-here <- dirname(sub("^--file=", "",
-                    grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+# The folder this script is in, however it was started (Rscript, source(), or
+# RStudio). Same locator as FIG3.R.
+script_dir <- function() {
+  arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(arg) > 0) {
+    return(dirname(normalizePath(sub("^--file=", "", arg[1]))))
+  }
+  for (i in rev(seq_len(sys.nframe()))) {
+    f <- sys.frame(i)$ofile
+    if (!is.null(f)) return(dirname(normalizePath(f)))
+  }
+  if (requireNamespace("rstudioapi", quietly = TRUE) && rstudioapi::isAvailable()) {
+    p <- rstudioapi::getSourceEditorContext()$path
+    if (nzchar(p)) return(dirname(normalizePath(p)))
+  }
+  root <- Sys.getenv("LANDSCAPE_ROOT", unset = "")
+  if (nzchar(root)) return(file.path(root, "figure_4"))
+  if (file.exists("FIG4.R")) return(normalizePath("."))
+  stop("cannot tell where FIG4.R is. Run it with Rscript, source() it by ",
+       "path, or set LANDSCAPE_ROOT to the figures/landscape directory.",
+       call. = FALSE)
+}
+here <- script_dir()
+if (!nzchar(Sys.getenv("LANDSCAPE_ROOT", unset = ""))) {
+  Sys.setenv(LANDSCAPE_ROOT = normalizePath(file.path(here, ".."), winslash = "/"))
+}
 source(file.path(here, "..", "lib", "panel_export.R"))
 source(file.path(here, "..", "lib", "highlights.R"))
 source(file.path(here, "plier_helpers.R"))
@@ -43,10 +67,52 @@ source(file.path(here, "FIG4_ED5_helpers.R"))
 
 # ---- shared ----------------------------------------------------------------
 
+# Printed sizes, pt. The panels this script draws itself (c, d, e, g, h, i) are
+# drawn at the size they are placed at in the assembled figure
+# (config/panel_map.json), so these are the sizes on the page. a, b and f come
+# from package functions with fixed 12.6 pt fonts; assemble/ scales those to
+# 5 pt (assemble/layouts/figure_4.json).
+FIG4_FS <- 6          # labels, axes, legends
+FIG4_FS_SMALL <- 5    # the cluster numbers in their circles
+FIG4_FS_TITLE <- 6
 # Tissue order across the c-means panels. The same three names as the helper's
 # CMEANS_TISSUES, which is the heatmap strip order; this is the panel layout
 # order, and FIG4C, FIG4D and FIG4E all read left to right in it.
 TISSUE_ORDER <- c("adipose", "blood", "muscle")
+
+# FIG4C sits directly on FIG4D, and the two share one plot area: the same left
+# gutter (c's EE/RE labels; d's "# features" axis and pathway name) and the same
+# right margin, both fixed in mm. FIG4C also gives each tissue the width d gives
+# it (one share per cluster), so the tissue sections line up down the figure.
+FIG4CD_GUTTER_MM <- 13.5
+FIG4CD_RIGHT_MM <- 1
+
+#' Draw a patchwork with everything left of its first panel padded out to
+#' `left_mm`, and everything right of its last panel to `right_mm`.
+fig4cd_draw_fixed <- function(plot, panel, left_mm = FIG4CD_GUTTER_MM,
+                              right_mm = FIG4CD_RIGHT_MM) {
+  g <- patchwork::patchworkGrob(plot)
+  panels <- g$layout[grepl("^panel", g$layout$name), , drop = FALSE]
+  l <- min(panels$l)
+  r <- max(panels$r)
+  n <- length(g$widths)
+  mm <- function(i) {
+    if (!length(i)) return(0)
+    sum(vapply(i, function(j) grid::convertWidth(g$widths[j], "mm", valueOnly = TRUE),
+               numeric(1)))
+  }
+  left <- mm(seq_len(l - 1L))
+  right <- if (r < n) mm(seq.int(r + 1L, n)) else 0
+  if (left > left_mm + 0.05 || right > right_mm + 0.05) {
+    warning(sprintf("%s: its labels need %.1f mm left / %.1f mm right, more than the shared %g / %g mm; c and d will not line up",
+                    panel, left, right, left_mm, right_mm), call. = FALSE)
+  }
+  g$widths[1] <- g$widths[1] + grid::unit(max(0, left_mm - left), "mm")
+  g$widths[n] <- g$widths[n] + grid::unit(max(0, right_mm - right), "mm")
+  # No grid.newpage(): export_panel() has already opened the page, and building
+  # the grob above marks it used, so a new page here leaves a blank first page.
+  grid::grid.draw(g)
+}
 
 # FIG4A and FIG4B do NOT share a CAMERA load: they call plot_enrich_heatmap()
 # with different omes and different curated selections, so there is one result
@@ -68,6 +134,66 @@ rna_plier <- local({
     cache
   }
 })
+
+# ---- FIG4A and FIG4B share one z-score colour range ------------------------
+
+# plot_enrich_heatmap() scales each panel's colours to that panel's own largest
+# |z|, so a and b drew the same colour at different z. Both now use one
+# symmetric range, the largest |z| either panel draws, and the figure carries one
+# key for both (drawn by FIG4A, horizontal; assemble/layouts/figure_4.json).
+#
+# The rows are found the way plot_enrich_heatmap() finds them: contrast type,
+# ome and tissues, sets tested in more than one tissue, sets significant
+# somewhere, then the curated ids.
+fig4ab_rows <- function(panel, ome, padj_cutoff = 0.05) {
+  ids <- sprintf("%05d", as.numeric(gsub("[^[:digit:]]", "",
+                                         highlight_pathways(panel)$set_id)))
+  x <- MotrpacHumanPreSuspensionAnalysis::CAMERA_RESULTS |>
+    filter(.data$contrast_type == "exercise_with_controls",
+           .data$assay == ome,
+           .data$tissue %in% c("adipose", "blood", "muscle"))
+  if (length(unique(x$tissue)) > 1L) {
+    x <- filter(x, length(unique(.data$tissue)) > 1L, .by = "set")
+  }
+  x |>
+    filter(any(.data$adj_p_value < padj_cutoff), .by = "set") |>
+    filter(as.character(.data$set_id) %in% ids)
+}
+
+fig4ab_z_limit <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) {
+      z <- c(fig4ab_rows("FIG4A", "transcript-rna-seq")$z.std,
+             fig4ab_rows("FIG4B", "prot-pr")$z.std)
+      cache <<- ceiling(max(abs(z), na.rm = TRUE) * 10) / 10
+    }
+    cache
+  }
+})
+
+FIG4AB_COLORS <- c("#3366ff", "darkred")   # plot_enrich_heatmap()'s defaults
+
+#' Run `draw` with the package's heatmap colour function swapped for one fixed
+#' at +/- the shared limit; the original is put back afterwards.
+fig4ab_with_shared_z <- function(draw) {
+  limit <- fig4ab_z_limit()
+  ns <- asNamespace("MotrpacHumanPreSuspensionAnalysis")
+  original <- get(".enrich_heatmap_color_function", envir = ns)
+  shared <- function(statistics, colors = FIG4AB_COLORS) {
+    if (max(abs(statistics), na.rm = TRUE) > limit + 1e-9) {
+      warning("a z-score is outside the shared FIG4A/B range +/-", limit,
+              "; it is drawn at the end colour", call. = FALSE)
+    }
+    list(breaks = c(-limit, 0, limit),
+         colors = c(colors[1L], "white", colors[2L]))
+  }
+  utils::assignInNamespace(".enrich_heatmap_color_function", shared,
+                           "MotrpacHumanPreSuspensionAnalysis")
+  on.exit(utils::assignInNamespace(".enrich_heatmap_color_function", original,
+                                   "MotrpacHumanPreSuspensionAnalysis"))
+  draw()
+}
 
 # ---- FIG4A — curated transcriptomics pathways ------------------------------
 
@@ -97,8 +223,20 @@ fig4a <- function() {
 
   # ---- plot ----
 
+  # One row label shortened for print. The package truncates this Reactome set
+  # to "REACTOME_HSP90_CHAPERONE_CYCLE_FOR_STEROID_HORMONE...(12755)", twice
+  # the length of every other row, and that one label sets the panel's width:
+  # at 5 pt it is what kept panels a and b from sharing a row in Figure 4. The
+  # full name is ...FOR_STEROID_HORMONE_RECEPTORS_SHR_IN_THE_PRESENCE_OF_LIGAND.
+  # Only the label drawn changes; the statistics are CAMERA_RESULTS' own.
+  FIG4A_LABELS <- c("12755" = "REACTOME_HSP90_CHAPERONE_CYCLE_(SHR)")
+  camera <- MotrpacHumanPreSuspensionAnalysis::CAMERA_RESULTS
+  camera$set_short <- as.character(camera$set_short)
+  relabel <- as.character(camera$set_id) %in% names(FIG4A_LABELS)
+  camera$set_short[relabel] <- FIG4A_LABELS[as.character(camera$set_id[relabel])]
+
   heatmap <- MotrpacHumanPreSuspensionAnalysis::plot_enrich_heatmap(
-    x = MotrpacHumanPreSuspensionAnalysis::CAMERA_RESULTS,
+    x = camera,
     set_ids = curated$set_id,
     selected_ome = "transcript-rna-seq",
     selected_tissues = c("adipose", "blood", "muscle"),
@@ -106,10 +244,34 @@ fig4a <- function() {
     return_drawing = TRUE
   )
 
-  message(sprintf("        FIG4A: drawing %d pathway(s) on a %.1f x %.1f in page",
-                  heatmap$n_sets, heatmap$width, heatmap$height))
+  message(sprintf("        FIG4A: drawing %d pathway(s) on a %.1f x %.1f in page; shared z range +/-%.1f",
+                  heatmap$n_sets, heatmap$width, heatmap$height, fig4ab_z_limit()))
 
-  export_panel(heatmap$draw, "FIG4A",
+  # The one z-score key for a and b, horizontal, drawn in the empty bottom-left
+  # corner of this page at the package's 12.6 pt so it scales to 5 pt with the
+  # rest of the panel. It sits 0.3 in from the page's bottom-left corner; the
+  # assembler clips it out from there (the a_zkey entry) and places it under the
+  # heatmap.
+  limit <- fig4ab_z_limit()
+  tick <- floor(limit)
+  zkey <- ComplexHeatmap::Legend(
+    col_fun = circlize::colorRamp2(c(-limit, 0, limit),
+                                   c(FIG4AB_COLORS[1], "white", FIG4AB_COLORS[2])),
+    at = c(-tick, 0, tick), labels = c(-tick, 0, tick),
+    title = "Z-score", title_position = "leftcenter",
+    direction = "horizontal", border = "black",
+    legend_width = grid::unit(1.6, "in"), grid_height = grid::unit(0.16, "in"),
+    title_gp = grid::gpar(fontsize = 12.6, fontface = "bold"),
+    labels_gp = grid::gpar(fontsize = 12.6)
+  )
+  draw <- function() {
+    fig4ab_with_shared_z(heatmap$draw)
+    grid::upViewport(0)
+    ComplexHeatmap::draw(zkey, x = grid::unit(0.3, "in"), y = grid::unit(0.3, "in"),
+                         just = c("left", "bottom"))
+  }
+
+  export_panel(draw, "FIG4A",
                width = heatmap$width, height = heatmap$height)
 }
 
@@ -146,10 +308,10 @@ fig4b <- function() {
     return_drawing = TRUE
   )
 
-  message(sprintf("        FIG4B: drawing %d pathway(s) on a %.1f x %.1f in page",
-                  heatmap$n_sets, heatmap$width, heatmap$height))
+  message(sprintf("        FIG4B: drawing %d pathway(s) on a %.1f x %.1f in page; shared z range +/-%.1f",
+                  heatmap$n_sets, heatmap$width, heatmap$height, fig4ab_z_limit()))
 
-  export_panel(heatmap$draw, "FIG4B",
+  export_panel(function() fig4ab_with_shared_z(heatmap$draw), "FIG4B",
                width = heatmap$width, height = heatmap$height)
 }
 
@@ -225,34 +387,37 @@ fig4c <- function() {
                           group = .data$cluster)) +
       geom_hline(yintercept = 0, linetype = "dashed", color = "grey50",
                  linewidth = 0.25) +
-      geom_line(color = "black", linewidth = 0.85, alpha = 0.7) +
-      geom_line(aes(color = .data$cluster), linewidth = 0.75, alpha = 0.9) +
+      geom_line(color = "black", linewidth = 0.6, alpha = 0.7) +
+      geom_line(aes(color = .data$cluster), linewidth = 0.5, alpha = 0.9) +
+      # The cluster number, 5 pt bold, in a circle just big enough for "13".
       geom_point(data = labels, aes(y = .data$y, fill = .data$cluster),
-                 shape = 21, color = "black", size = 1.2, stroke = 0.2) +
+                 shape = 21, color = "black", size = 2.7, stroke = 0.2) +
       geom_text(data = labels, aes(y = .data$y, label = .data$cluster),
-                color = "black", size = 0.8, fontface = "bold") +
+                color = "black", size = FIG4_FS_SMALL / .pt, fontface = "bold") +
       scale_color_manual(values = colors, guide = "none") +
       scale_fill_manual(values = colors, guide = "none") +
       scale_y_continuous(limits = y_limits,
-                         expand = expansion(mult = c(0.06, 0.14))) +
+                         expand = expansion(mult = c(0.08, 0.16))) +
       coord_cartesian(clip = "off") +
       labs(x = NULL, y = NULL) +
-      theme_bw(base_size = 8) +
+      theme_bw(base_size = FIG4_FS) +
       theme(
-        panel.border = element_rect(color = "black", fill = NA, linewidth = 0.5),
+        panel.border = element_rect(color = "black", fill = NA, linewidth = 0.4),
         axis.ticks = element_blank(),
         axis.text = element_blank(),
         axis.title = element_blank(),
         panel.grid = element_blank(),
         legend.position = "none",
         panel.spacing = unit(0, "lines"),
-        plot.margin = margin(1, 1, 1, 1, "pt")
+        # 0.5 pt either side: the header strips span the columns in width
+        # units, so the gaps between columns are kept small.
+        plot.margin = margin(1, 0.5, 1, 0.5, "pt")
       )
 
     # Only the leftmost column names the arms.
     if (first) {
       p + facet_grid(arm ~ ., switch = "y") +
-        theme(strip.text.y = element_text(size = 5, angle = 0),
+        theme(strip.text.y = element_text(size = FIG4_FS, angle = 0),
               strip.background = element_blank())
     } else {
       p + facet_grid(arm ~ .) + theme(strip.text.y = element_blank())
@@ -281,20 +446,32 @@ fig4c <- function() {
                collapse = ", "), call. = FALSE)
   }
 
-  strip_x <- scale_x_continuous(limits = c(0.5, nrow(groups) + 0.5),
-                                expand = c(0, 0))
+  # Each tissue as wide as FIG4D draws it: one share per cluster, split evenly
+  # across that tissue's peak columns. d orders its clusters tissue by tissue,
+  # so with the same gutters (fig4cd_draw_fixed) the tissue sections line up.
+  clusters_per_tissue <- table(factor(
+    unique(centroids[centroids$peak_timepoint %in% PEAK_ORDER,
+                     c("tissue", "cluster")])$tissue, levels = TISSUE_ORDER))
+  columns_per_tissue <- table(factor(groups$tissue, levels = TISSUE_ORDER))
+  widths <- as.numeric(clusters_per_tissue[groups$tissue] /
+                         columns_per_tissue[groups$tissue])
+  groups$xmax <- cumsum(widths)
+  groups$xmin <- groups$xmax - widths
+
+  # The header strips span the columns in the same width units.
+  strip_x <- scale_x_continuous(limits = c(0, sum(widths)), expand = c(0, 0))
 
   peak_strip <- ggplot(groups) +
-    geom_rect(aes(xmin = .data$column - 0.5, xmax = .data$column + 0.5,
+    geom_rect(aes(xmin = .data$xmin, xmax = .data$xmax,
                   ymin = 0, ymax = 1, fill = .data$timepoint_key), color = NA) +
-    geom_text(aes(x = .data$column, y = 0.5, label = .data$display),
-              color = "black", fontface = "bold", size = 1.3) +
+    geom_text(aes(x = (.data$xmin + .data$xmax) / 2, y = 0.5, label = .data$display),
+              color = "black", fontface = "bold", size = FIG4_FS / .pt) +
     scale_fill_manual(values = timepoint_colors, guide = "none") +
     strip_x + scale_y_continuous(expand = c(0, 0)) + theme_void()
 
   tissue_spans <- do.call(rbind, lapply(split(groups, groups$tissue), function(g) {
-    data.frame(tissue = g$tissue[1], centre = mean(g$column),
-               xmin = min(g$column) - 0.5, xmax = max(g$column) + 0.5,
+    data.frame(tissue = g$tissue[1], centre = (min(g$xmin) + max(g$xmax)) / 2,
+               xmin = min(g$xmin), xmax = max(g$xmax),
                stringsAsFactors = FALSE)
   }))
 
@@ -302,16 +479,25 @@ fig4c <- function() {
     geom_rect(aes(xmin = .data$xmin, xmax = .data$xmax, ymin = 0, ymax = 1,
                   fill = .data$tissue), color = NA) +
     geom_text(aes(x = .data$centre, y = 0.5, label = .data$tissue),
-              color = "black", fontface = "bold", size = 1.5) +
+              color = "black", fontface = "bold", size = FIG4_FS / .pt) +
     scale_fill_manual(values = cmeans_tissue_colors(TISSUE_ORDER), guide = "none") +
     strip_x + scale_y_continuous(expand = c(0, 0)) + theme_void()
 
   # ---- plot ----
+  # One flat layout, header strips spanning every column, so the first panel
+  # column is the same for all three rows and the gutter can be fixed.
+  n <- nrow(groups)
+  design <- c(patchwork::area(1, 1, 1, n), patchwork::area(2, 1, 2, n),
+              do.call(c, lapply(seq_len(n), function(i) patchwork::area(3, i))))
+  # Strip heights fixed in mm so 6 pt labels fit them at any panel height.
+  combined <- patchwork::wrap_plots(c(list(tissue_strip, peak_strip), columns),
+                                    design = design) +
+    patchwork::plot_layout(widths = widths,
+                           heights = grid::unit(c(2.8, 2.6, 1), c("mm", "mm", "null"))) +
+    # No outer margin: d sits directly under this panel in the figure.
+    patchwork::plot_annotation(theme = theme(plot.margin = margin(0, 0, 0, 0)))
 
-  combined <- tissue_strip / peak_strip / patchwork::wrap_plots(columns, nrow = 1) +
-    patchwork::plot_layout(heights = c(0.1, 0.08, 1))
-
-  export_panel(function() print(combined), "FIG4C")
+  export_panel(function() fig4cd_draw_fixed(combined, "FIG4C"), "FIG4C")
 }
 
 # ---- FIG4D — cluster ome composition and top pathway enrichment ------------
@@ -332,11 +518,14 @@ fig4c <- function() {
 fig4d <- function() {
   panel_init("FIG4D")
 
-  BASE_SIZE <- 6
-  TEXT_SIZE <- BASE_SIZE / 3.5
-  POINT_MAX <- BASE_SIZE / 1.5      # the largest enrichment dot
-  CIRCLE_SIZE <- 3                  # the cluster circles
-  KEY_PT <- 8
+  BASE_SIZE <- FIG4_FS
+  TEXT_SIZE <- FIG4_FS_SMALL / .pt  # the cluster numbers, 5 pt
+  POINT_MAX <- 3.2                  # the largest enrichment dot
+  CIRCLE_SIZE <- 3                  # the cluster circles, room for "13" at 5 pt
+  KEY_PT <- 6
+  # The one pathway this panel draws (cmeans_pathway_label(), "VEGFA/VEGFR2
+  # Signaling"), shortened to fit the left gutter it shares with FIG4C.
+  FIG4D_PATHWAY_SHORT <- "VEGF\nsignaling"
 
   # ---- the x axis: tissue x cluster, ordered by when the cluster peaks ----
 
@@ -470,10 +659,19 @@ fig4d <- function() {
     geom_point(aes(fill = .data$label), shape = 21, size = CIRCLE_SIZE,
                color = "black", show.legend = FALSE) +
     geom_text(aes(label = .data$cluster), size = TEXT_SIZE) +
-    scale_x_discrete(drop = FALSE) +
+    # No padding either side, in all three registers: the columns fill the plot
+    # width, which FIG4C matches tissue by tissue.
+    scale_x_discrete(drop = FALSE, expand = c(0, 0)) +
     scale_fill_manual(values = cluster_colors) +
+    # The same x range as the bar and dot registers, whose bars and tissue bands
+    # reach half a column past the first and last cluster. Without this the
+    # circle row spans centre to centre and the circles drift off their columns
+    # towards the ends. clip off: the end circles reach past the panel edge.
+    coord_cartesian(xlim = c(0.5, nlevels(cluster_meta$label) + 0.5),
+                    expand = FALSE, clip = "off") +
     theme_void(base_size = BASE_SIZE) +
-    theme(plot.margin = margin(t = 2, unit = "pt"))
+    # No top margin: FIG4C sits directly on this row in the figure.
+    theme(plot.margin = margin(t = 0, unit = "pt"))
 
   # fill is mapped INSIDE geom_col, not at the top level. ggnewscale gives the new
   # scale to layers added after new_scale_fill(), and a top-level aes is bound
@@ -488,30 +686,32 @@ fig4d <- function() {
     guides(fill = "none") +
     new_scale_fill() +
     geom_col(aes(fill = .data$omics_text), width = 0.8) +
-    scale_x_discrete(drop = FALSE) +
+    scale_x_discrete(drop = FALSE, expand = c(0, 0)) +
     # Bars hang DOWN from the cluster circles rather than rising from a baseline,
     # so the three registers read top to bottom in one direction: which cluster,
     # then what it is made of, then what it is enriched for.
-    scale_y_reverse(expand = expansion(mult = c(0.05, 0))) +
+    # Three ticks: at print height the register is ~12 mm, too short for six.
+    scale_y_reverse(breaks = function(l) pretty(c(0, max(abs(l))), n = 2),
+                    # 0, 1k, 2k: short tick labels keep the gutter FIG4C shares narrow.
+                    labels = function(b) ifelse(b == 0, "0", paste0(b / 1000, "k")),
+                    expand = expansion(mult = c(0.05, 0))) +
     scale_fill_manual(name = "Omics Layer",
                       values = MotrpacHumanPreSuspensionAnalysis::HUMAN_OME_COLORS) +
-    labs(x = NULL, y = "Number of Features") +
+    labs(x = NULL, y = "# features") +
     theme_minimal(base_size = BASE_SIZE) +
     theme(
       axis.text.x = element_blank(),
+      axis.text.y = element_text(size = FIG4_FS, colour = "black"),
+      axis.title.y = element_text(size = FIG4_FS, lineheight = 0.9),
       axis.ticks.x = element_blank(),
       panel.grid.major.x = element_line(),
       panel.grid.major.y = element_line(color = NA),
       panel.grid.minor.y = element_line(color = NA),
       plot.margin = margin(t = 0.1, b = 0.1, unit = "pt"),
-      # Legend to the left, outside the registers, so it does not eat plot width
-      # on the right where the muscle columns already run to the edge.
-      legend.position = "left",
-      legend.title = element_text(face = "plain")
-    ) +
-    guides(fill = guide_legend(reverse = TRUE,
-                               keywidth = unit(KEY_PT, "pt"),
-                               keyheight = unit(KEY_PT, "pt")))
+      # Its key is drawn by the dot register below, in one row with the size
+      # key, so the 37 columns keep the panel's width.
+      legend.position = "none"
+    )
 
   dots <- ggplot(enrichment, aes(x = .data$label, y = .data$set)) +
     geom_rect(data = bands, aes(xmin = .data$xmin, xmax = .data$xmax,
@@ -523,17 +723,27 @@ fig4d <- function() {
     # by ome, and ggplot allows one scale per aesthetic without this.
     new_scale_fill() +
     geom_hline(aes(yintercept = .data$set, color = .data$set), alpha = 0.6) +
+    # show.legend = TRUE: the key shows every ome on the scale, not only the
+    # omes this register happens to have dots for.
     geom_point(aes(size = .data$included_ratio, fill = .data$omics_text),
-               shape = 21, color = "black") +
+               shape = 21, color = "black", show.legend = TRUE) +
     scale_color_manual(values = set_colors) +
-    scale_fill_manual(values = MotrpacHumanPreSuspensionAnalysis::HUMAN_OME_COLORS,
-                      na.translate = FALSE) +
+    # Every ome the bars above draw, not only those with a dot, so this one key
+    # serves both registers.
+    scale_fill_manual(name = "Omics Layer",
+                      values = MotrpacHumanPreSuspensionAnalysis::HUMAN_OME_COLORS,
+                      limits = intersect(c("Transcriptomics", "Proteomics",
+                                           "Phosphoproteomics", "Metabolomics"),
+                                         unique(composition$omics_text)),
+                      drop = FALSE, na.translate = FALSE) +
     # drop = FALSE is load-bearing. A discrete scale shows only the levels present
     # in ITS OWN data, so a cluster with no enrichment was dropped from this
     # register alone — compressing 37 columns to 21 and sliding every dot out from
     # under the bar it belongs to. The registers must share one x.
-    scale_x_discrete(drop = FALSE) +
-    scale_y_discrete(expand = expansion(mult = c(0.6, 0.6))) +
+    scale_x_discrete(drop = FALSE, expand = c(0, 0)) +
+    # The pathway named short, on two lines, so it fits the gutter FIG4C shares.
+    scale_y_discrete(expand = expansion(mult = c(0.6, 0.6)),
+                     labels = function(x) rep(FIG4D_PATHWAY_SHORT, length(x))) +
     scale_size_continuous(range = c(1, POINT_MAX), limits = size_limits) +
     # No y title. With one pathway the row label already names it, and patchwork
     # stacks this title into the same gutter as "Number of Features" above, where
@@ -543,24 +753,39 @@ fig4d <- function() {
     theme(
       axis.text.x = element_blank(),
       axis.ticks.x = element_blank(),
-      axis.text.y = element_text(color = unname(set_colors[set_order])),
+      axis.text.y = element_text(color = unname(set_colors[set_order]), size = FIG4_FS),
       axis.ticks.y = element_line(),
       panel.grid.major.x = element_line(color = "grey90"),
       panel.grid.major.y = element_blank(),
       panel.grid.minor = element_blank(),
+      # Both keys, ome and size, in one row under the panel.
       legend.position = "bottom",
-      legend.margin = margin(t = -5, unit = "pt"),
-      legend.box.margin = margin(t = -5, unit = "pt"),
+      legend.box = "horizontal",
+      legend.margin = margin(0, 0, 0, 0),
+      legend.box.spacing = unit(0.6, "mm"),
+      legend.spacing.x = unit(2.5, "mm"),
+      legend.key.spacing.x = unit(0.2, "mm"),
+      legend.key.height = unit(2.6, "mm"),
+      legend.title = element_text(size = FIG4_FS),
+      legend.text = element_text(size = FIG4_FS),
       plot.margin = margin(t = 0.1, unit = "pt")
     ) +
-    guides(color = "none", fill = "none")
+    guides(color = "none",
+           # Narrow keys: by default each key is as wide as the largest size
+           # key, which spreads the four omes across the row.
+           fill = guide_legend(order = 1, nrow = 1,
+                               override.aes = list(shape = 22, size = 2.6, colour = NA),
+                               theme = theme(legend.key.width = unit(2.2, "mm"))),
+           size = guide_legend(order = 2, nrow = 1, override.aes = list(fill = "white")))
 
+  # The circle row in mm, so 5 pt numbers always fit their circles; the dot row
+  # is one pathway, a sliver.
   combined <- circles / bars / dots +
-    # 1.8 for the dot register was sized for fifteen pathway rows. One row needs a
-    # sliver, and giving it more just floats the dots in white space.
-    patchwork::plot_layout(heights = c(0.2, 1, 0.35))
+    patchwork::plot_layout(heights = grid::unit(c(3.6, 1, 4), c("mm", "null", "mm"))) +
+    # No outer margin: c sits directly on this panel, and e directly under it.
+    patchwork::plot_annotation(theme = theme(plot.margin = margin(0, 0, 0, 0)))
 
-  export_panel(function() print(combined), "FIG4D")
+  export_panel(function() fig4cd_draw_fixed(combined, "FIG4D"), "FIG4D")
 }
 
 # ---- FIG4E — cluster centroid trajectories, peak-spaced labels -------------
@@ -645,36 +870,37 @@ fig4e <- function() {
                  linewidth = 0.25) +
       # Black underlay then the cluster colour, so a pale trajectory still reads
       # against the panel.
-      geom_line(color = "black", linewidth = 0.85, alpha = 0.7) +
-      geom_line(aes(color = .data$cluster), linewidth = 0.75, alpha = 0.9) +
+      geom_line(color = "black", linewidth = 0.6, alpha = 0.7) +
+      geom_line(aes(color = .data$cluster), linewidth = 0.5, alpha = 0.9) +
+      # The cluster number, 5 pt bold, in a circle just big enough for "13".
       geom_point(data = labels, aes(y = .data$y, fill = .data$cluster),
-                 shape = 21, color = "black", size = 1.2, stroke = 0.2) +
+                 shape = 21, color = "black", size = 2.7, stroke = 0.2) +
       geom_text(data = labels, aes(y = .data$y, label = .data$cluster),
-                color = "black", size = 0.8, fontface = "bold") +
+                color = "black", size = FIG4_FS_SMALL / .pt, fontface = "bold") +
       scale_color_manual(values = colors, guide = "none") +
       scale_fill_manual(values = colors, guide = "none") +
-      coord_cartesian(ylim = c(-0.2, 2.55), clip = "off") +
+      coord_cartesian(ylim = c(-0.2, 2.6), clip = "off") +
       labs(x = NULL, y = NULL) +
-      theme_bw(base_size = 8) +
+      theme_bw(base_size = FIG4_FS) +
       theme(
-        panel.border = element_rect(color = "black", fill = NA, linewidth = 0.5),
+        panel.border = element_rect(color = "black", fill = NA, linewidth = 0.4),
         axis.ticks = element_blank(),
         axis.text = element_blank(),
         axis.title = element_blank(),
         panel.grid = element_blank(),
         legend.position = "none",
         panel.spacing = unit(0.01, "cm"),
-        plot.margin = margin(0, 5, 0, 0),
+        plot.margin = margin(0, 3, 0, 0),
         strip.background.x = element_rect(fill = strip_fill, color = NA),
-        strip.text.x = element_text(face = "bold", size = 2,
-                                    margin = margin(0.01, 0, 0.01, 0, "cm"))
+        strip.text.x = element_text(face = "bold", size = FIG4_FS,
+                                    margin = margin(0.4, 0, 0.4, 0, "mm"))
       )
 
     # Only the leftmost tissue carries the arm labels down the side; repeating
     # them on all three would triple the width of a panel this narrow.
     if (first) {
       p + facet_grid(arm ~ tissue, switch = "y") +
-        theme(strip.text.y = element_text(size = 5, angle = 180),
+        theme(strip.text.y = element_text(size = FIG4_FS, angle = 180),
               strip.background.y = element_blank())
     } else {
       p + facet_grid(arm ~ tissue) +
@@ -687,7 +913,9 @@ fig4e <- function() {
     sparkline(TISSUE_ORDER[i], first = i == 1L)
   })
 
-  export_panel(function() print(patchwork::wrap_plots(panels, nrow = 1)), "FIG4E")
+  export_panel(function() print(patchwork::wrap_plots(panels, nrow = 1) +
+    # No outer margin: e sits close under d in the figure.
+    patchwork::plot_annotation(theme = theme(plot.margin = margin(0, 0, 0, 0)))), "FIG4E")
 }
 
 # ---- FIG4F — VEGF signalling features in the late muscle cluster -----------
@@ -707,6 +935,45 @@ fig4e <- function() {
 # Analysis package's cell-drawing function calls textGrob() unqualified, and
 # only finds it because attaching ComplexHeatmap attaches grid. Without that the
 # panel dies with "could not find function textGrob".
+
+#' Short timepoint names for FIG4F's key (the same style as panel c's strips),
+#' so the key is narrow enough to sit beside the gene labels without covering
+#' them. The package hard-codes the long names in two internal helpers; they are
+#' swapped for the duration of `draw` only and restored on exit.
+FIG4F_TIMEPOINT_SHORT <- c(
+  "during 20 min" = "D20M", "during 40 min" = "D40M",
+  "post 10 min" = "P10M", "post 15/30/45 min" = "P15-45M",
+  "post 3.5/4 hr" = "P3.5/4H", "post 24 hr" = "P24H"
+)
+fig4f_with_short_timepoints <- function(draw) {
+  ns <- asNamespace("MotrpacHumanPreSuspensionAnalysis")
+  old_labels <- get(".add_contrast_labels", envir = ns)
+  old_colors <- get(".contrast_colors", envir = ns)
+  shorten <- function(x) {
+    hit <- x %in% names(FIG4F_TIMEPOINT_SHORT)
+    x[hit] <- FIG4F_TIMEPOINT_SHORT[x[hit]]
+    x
+  }
+  new_labels <- function() {
+    out <- old_labels()
+    lev <- shorten(levels(out$contrast_labels))
+    out$contrast_labels <- factor(shorten(as.character(out$contrast_labels)),
+                                  levels = lev)
+    out
+  }
+  new_colors <- function(...) {
+    out <- old_colors(...)
+    names(out) <- shorten(names(out))
+    out
+  }
+  utils::assignInNamespace(".add_contrast_labels", new_labels, ns = "MotrpacHumanPreSuspensionAnalysis")
+  utils::assignInNamespace(".contrast_colors", new_colors, ns = "MotrpacHumanPreSuspensionAnalysis")
+  on.exit({
+    utils::assignInNamespace(".add_contrast_labels", old_labels, ns = "MotrpacHumanPreSuspensionAnalysis")
+    utils::assignInNamespace(".contrast_colors", old_colors, ns = "MotrpacHumanPreSuspensionAnalysis")
+  }, add = TRUE)
+  draw()
+}
 
 fig4f <- function() {
   panel_init("FIG4F")
@@ -728,7 +995,7 @@ fig4f <- function() {
 
   # The heatmap draws itself onto the device export_panel() opens rather than
   # returning an object; see cmeans_feature_heatmap() for why.
-  draw_heatmap <- function() {
+  draw_heatmap <- function() fig4f_with_short_timepoints(function() {
     cmeans_feature_heatmap(
       annotation = selection$annotation,
       feature_ids = selection$feature_ids,
@@ -737,7 +1004,7 @@ fig4f <- function() {
       contrast_type = "exercise_with_controls",
       verbose = FALSE
     )
-  }
+  })
 
   export_panel(draw_heatmap, "FIG4F")
 }
@@ -770,21 +1037,55 @@ fig4g <- function() {
   response <- selection$response
   rows <- selection$lv_names
 
-  bubble <- plier_bubble_heatmap(
+  # At print size: 2.1 mm cells and 6 pt text. The largest bubble keeps the
+  # legacy proportion (diameter = cell): radius 3 / divisor = 1.05 mm.
+  bubble <- fig4g_bubble(response, rows)
+
+  # The Tissue / Modality / Timepoint key is not drawn here: Figure 4 shows it
+  # once, in panel f's legend. The two keys of this panel stack on its right.
+  draw <- function() fig4g_draw(bubble)
+
+  export_panel(draw, "FIG4G")
+}
+
+#' Draw FIG4G's bubble heatmap. The two keys are packed into one column first:
+#' left to ComplexHeatmap they wrap into two columns as soon as they are taller
+#' than the eight LV rows, and the second runs off the page.
+fig4g_draw <- function(bubble) {
+  keys <- do.call(ComplexHeatmap::packLegend,
+                  c(bubble$legends, list(direction = "vertical",
+                                         gap = grid::unit(1.5, "mm"))))
+  ComplexHeatmap::draw(bubble$heatmap,
+                       heatmap_legend_list = list(keys),
+                       merge_legend = FALSE,
+                       show_annotation_legend = FALSE,
+                       # left room for the strip names (Tissue / Modality /
+                       # Timepoint), which ComplexHeatmap draws past the body
+                       padding = grid::unit(c(1, 9, 1, 1), "mm"))
+}
+
+#' FIG4G's bubble heatmap at print size, from the response grid and the LV rows.
+fig4g_bubble <- function(response, rows) {
+  cell_mm <- 1.95
+  divisor <- 3 / (cell_mm / 2)
+  plier_bubble_heatmap(
     effect = response$effect[rows, , drop = FALSE],
     size = response$neglog10_padj[rows, , drop = FALSE],
     comparisons = response$comparisons,
     cell_border = "black",
-    radius_divisor = 1
+    radius_divisor = divisor,
+    cell_size = grid::unit(cell_mm, "mm"),
+    base_fontsize = FIG4_FS / 0.9,
+    legend_fontsize = FIG4_FS,
+    row_fontsize = FIG4_FS,
+    circle_lwd = 0.8,
+    legend_point_mm = 2 * c(0, 1, 2, 3) / divisor,
+    anno_size = grid::unit(cell_mm, "mm"),
+    # the second title on two lines (on one it runs past the panel's edge),
+    # and its four sizes in two columns, so both keys stack within the rows
+    legend_titles = c("log2FC", "-log10\n(adj. p)"),
+    legend_point_ncol = 2
   )
-
-  draw <- function() {
-    ComplexHeatmap::draw(bubble$heatmap,
-                         heatmap_legend_list = bubble$legends,
-                         merge_legend = FALSE)
-  }
-
-  export_panel(draw, "FIG4G")
 }
 
 # ---- FIG4H — what those latent variables are made of -----------------------
@@ -839,8 +1140,14 @@ fig4h <- function() {
   auc_mat <- auc[top_pathways, columns, drop = FALSE]
   colnames(auc_mat) <- selection$lv_names
 
+  # At print size: 5 pt labels on a 4.8 pt (1.7 mm) row pitch and a short row
+  # tree, so 23 pathways fit the left column's height with the heatmap wholly
+  # under its "AUC" title band (a taller heatmap rises into the band and the
+  # title lands on the first row label).
   export_panel(
-    plier_auc_heatmap(auc_mat, plier_pathway_label(rownames(auc_mat))),
+    plier_auc_heatmap(auc_mat, plier_pathway_label(rownames(auc_mat)),
+                      title_mm = 3.5, fontsize = FIG4_FS_SMALL,
+                      treeheight_row = 12, cellheight = 4.8, angle_col = 45),
     "FIG4H"
   )
 }
@@ -855,7 +1162,45 @@ fig4h <- function() {
 
 fig4i <- function() {
   panel_init("FIG4I")
-  export_panel(single_feature_plot("FIG4I"), "FIG4I")
+  export_panel(fig4i_print_size(single_feature_plot("FIG4I")), "FIG4I")
+}
+
+#' The FIG4I catalog plot with its text at the printed size and its legend
+#' moved under the plots in one untitled row, so the three sub-plots get the
+#' panel's whole width and their strip labels (tissue, ENSG id) fit. Applied
+#' here rather than in single_feature_plots.R, which other figures share;
+#' point and line sizes are the catalog's own.
+fig4i_print_size <- function(p) {
+  fs <- FIG4_FS
+  # The y-axis title is the same on all three; keep the first, so the other
+  # two plots get its width back.
+  for (i in seq_len(length(p))[-1]) {
+    p[[i]] <- p[[i]] + theme(axis.title.y = element_blank())
+  }
+  # ...and that one on two lines, so it fits the plot's height.
+  p[[1]] <- p[[1]] + labs(y = "log2(normalized\nvalue)") +
+    theme(axis.title.y = element_text(size = fs, lineheight = 0.9))
+  p <- p + patchwork::plot_annotation(theme = theme(
+    legend.position = "bottom", legend.box = "horizontal",
+    legend.margin = margin(0, 0, 0, 0), legend.box.spacing = unit(0.3, "mm")))
+  p & theme(
+    legend.position = "bottom",
+    legend.box = "horizontal",
+    legend.key.spacing.x = unit(0.6, "mm"),
+    text = element_text(size = fs, colour = "black"),
+    axis.text = element_text(size = fs, colour = "black"),
+    axis.title = element_text(size = fs),
+    # 5 pt: "ENSG00000161835.11" is wider than a sub-plot at 6 pt.
+    strip.text = element_text(size = FIG4_FS_SMALL, margin = margin(0.5, 0.5, 0.5, 0.5)),
+    strip.text.x = element_text(size = FIG4_FS_SMALL, margin = margin(0.5, 0.5, 0.5, 0.5)),
+    plot.title = element_text(size = fs),
+    legend.text = element_text(size = fs),
+    legend.title = element_blank(),
+    legend.key.size = unit(2.4, "mm"),
+    legend.spacing.y = unit(0.3, "mm"),
+    legend.margin = margin(0, 0, 0, 0),
+    plot.margin = margin(1, 1, 1, 1)
+  )
 }
 
 run_panels(list(

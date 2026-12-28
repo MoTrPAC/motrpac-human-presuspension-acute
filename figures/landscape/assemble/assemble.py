@@ -45,7 +45,11 @@ letters. Their points are page coordinates, so an arrow that points at
 something inside a panel has to be moved if that panel's layout changes.
 
 x and top are inches from the page's top-left to the panel's top-left. A panel
-is its PDF's crop box, drawn clipped to that box. "omit" leaves out a rectangle
+is its PDF's crop box, drawn clipped to that box. "clip": [x0, top, x1, bottom]
+(inches from the panel's top-left) draws only that region, and "scale" scales
+what is drawn - for package-drawn panels whose fonts cannot be set, and for
+placing one part of a panel (a legend) elsewhere as a second entry with the
+same "panel". x/top then locate the clipped, scaled region. "omit" leaves out a rectangle
 of the panel (inches from the panel's top-left: x0, top, x1, bottom) - for
 art that carries its own panel letter. "file" paths are relative to
 figures/landscape/; --asset ID=PATH points one panel at a different file.
@@ -103,8 +107,9 @@ def resolve(entry, specs, assets):
     return ROOT / entry["file"], None
 
 
-def clipped(path, omit):
-    """The first page of `path`, its content wrapped in a clip to its crop box,
+def clipped(path, omit, region=None):
+    """The first page of `path`, its content wrapped in a clip to its crop box
+    (or to `region`, inches from the box's top-left: x0, top, x1, bottom),
     minus `omit`.
 
     A reader's page, its content replaced in place. pypdf 6 marks replacing a
@@ -115,6 +120,9 @@ def clipped(path, omit):
     original = page.get_contents()
     data = original.get_data() if original is not None else b""
     x0, y0, x1, y1 = (float(v) for v in page.cropbox)
+    if region:
+        rx0, rtop, rx1, rbot = (v * PT for v in region)
+        x0, x1, y0, y1 = x0 + rx0, x0 + rx1, y1 - rbot, y1 - rtop
     clip = f"q {x0} {y0} {x1 - x0} {y1 - y0} re "
     if omit:
         ox0, otop, ox1, obot = (v * PT for v in omit)
@@ -187,8 +195,33 @@ def label_page(width, height, labels, size, arrows=()):
     return page
 
 
-def text_report(pdf_path, min_pt):
-    """Every text run's printed size, and the fonts that are not embedded."""
+def cm_frames(path):
+    """The graphics matrices a PDF's text is drawn under, as (scale, x, y)
+    rounded. Most producers draw all text under one (R's pdf(): identity;
+    cairo: its own)."""
+    seen = set()
+
+    def visit(text, cm, tm, font, size):
+        if text.strip():
+            seen.add((round(math.sqrt(abs(cm[0] * cm[3] - cm[1] * cm[2])), 3),
+                      round(cm[4], 2), round(cm[5], 2)))
+
+    PdfReader(str(path)).pages[0].extract_text(visitor_text=visit)
+    return seen
+
+
+def text_report(pdf_path, min_pt, placed=()):
+    """Every visible text run's printed size, and the fonts that are not
+    embedded.
+
+    `placed` is (box, scale, source cm frames, offset) per entry, box in page
+    inches (x0, top, x1, bottom), offset the entry's translation in points
+    (None for the label overlay). A clipped entry still carries the text
+    outside its clip, invisibly, and a panel placed more than once (legends
+    moved out of it) carries every run once per placement; so a run counts
+    only inside the box of the entry it belongs to, which is told by its
+    graphics matrix: that entry's scale times a source scale, and that entry's
+    offset applied to a source translation."""
     reader = PdfReader(str(pdf_path))
     page = reader.pages[0]
     height = float(page.mediabox[3])
@@ -203,11 +236,28 @@ def text_report(pdf_path, min_pt):
         pt = round(size * math.sqrt(abs(a * d - b * c)), 1)
         x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
         y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
-        runs.append((pt, t, x / PT, (height - y) / PT))
+        s = math.sqrt(abs(cm[0] * cm[3] - cm[1] * cm[2]))
+        runs.append((pt, t, x / PT, (height - y) / PT, s, cm[4], cm[5]))
 
     page.extract_text(visitor_text=visit)
-    on_page = [r for r in runs if -0.05 <= r[2] <= float(page.mediabox[2]) / PT
-               and -0.05 <= r[3] <= height / PT]
+
+    def visible(r):
+        if not placed:
+            return True
+        _, _, x, y, s, tx, ty = r
+        for (x0, t0, x1, b1), scale, frames, offset in placed:
+            if not (x0 - 0.02 <= x <= x1 + 0.02 and t0 - 0.02 <= y <= b1 + 0.02):
+                continue
+            for fs, fx, fy in frames:
+                if abs(s - scale * fs) > 0.003:
+                    continue
+                if offset is None or (abs(fx * scale + offset[0] - tx) < 1 and
+                                      abs(fy * scale + offset[1] - ty) < 1):
+                    return True
+        return False
+
+    on_page = [r[:4] for r in runs if -0.05 <= r[2] <= float(page.mediabox[2]) / PT
+               and -0.05 <= r[3] <= height / PT and visible(r)]
 
     fonts = {}
 
@@ -256,6 +306,7 @@ def main():
 
     page = PageObject.create_blank_page(width=width, height=height)
     boxes = []
+    placed = []
     for entry in layout["panels"]:
         path, declared = resolve(entry, specs, assets)
         if not path.exists():
@@ -264,12 +315,29 @@ def main():
         src = PdfReader(str(path)).pages[0]
         x0, y0, x1, y1 = (float(v) for v in src.cropbox)
         w_in, h_in = (x1 - x0) / PT, (y1 - y0) / PT
-        if declared and (abs(w_in - declared[0]) > SIZE_TOLERANCE_IN or
-                         abs(h_in - declared[1]) > SIZE_TOLERANCE_IN):
+        # "check_size": false for a panel whose script sets its own page size
+        # (export_panel(width =, height =)), so the manifest size is nominal.
+        if declared and entry.get("check_size", True) and (
+                abs(w_in - declared[0]) > SIZE_TOLERANCE_IN or
+                abs(h_in - declared[1]) > SIZE_TOLERANCE_IN):
             fail(f"{entry['id']}: {path.name} is {w_in:.2f} x {h_in:.2f} in, but the "
                  f"manifest says {declared[0]} x {declared[1]}. Rebuild the panel.")
         x, top = entry["x"], entry["top"]
         omit = entry.get("omit")
+        # "clip": draw only this region of the panel (inches from its top-left:
+        # x0, top, x1, bottom); "scale": draw it scaled by this factor. Both
+        # exist for panels drawn by code whose sizes cannot be set (fixed-font
+        # package heatmaps), and to place one part of a panel - a legend -
+        # somewhere else on the page as its own entry.
+        region = entry.get("clip")
+        scale = entry.get("scale", 1.0)
+        if region:
+            rx0, rtop, rx1, rbot = region
+            if not (0 <= rx0 < rx1 <= w_in + 0.01 and 0 <= rtop < rbot <= h_in + 0.01):
+                fail(f"{entry['id']}: clip {region} is not inside the {w_in:.2f} x "
+                     f"{h_in:.2f} in panel")
+            w_in, h_in = rx1 - rx0, rbot - rtop
+        w_in, h_in = w_in * scale, h_in * scale
         # the visible box, for the page and overlap checks (an omit area is
         # assumed to be inside it)
         boxes.append((entry["id"], x, top, x + w_in, top + h_in))
@@ -280,11 +348,18 @@ def main():
         if off and not entry.get("bleed_ok"):
             fail(f"{entry['id']}: {w_in:.2f} x {h_in:.2f} in at ({x}, {top}) runs off "
                  f"the {page_w_in} x {page_h_in} in page")
-        src = clipped(path, omit)
+        src = clipped(path, omit, region)
+        # the drawn region's top-left corner, in the source's own coordinates
+        cx0 = x0 + (region[0] * PT if region else 0)
+        cy1 = y1 - (region[1] * PT if region else 0)
         page.merge_transformed_page(
-            src, Transformation().translate(x * PT - x0, height - top * PT - y1))
+            src, Transformation().translate(-cx0, -cy1).scale(scale, scale)
+                                 .translate(x * PT, height - top * PT))
+        placed.append(((x, top, x + w_in, top + h_in), scale, cm_frames(path),
+                       (x * PT - cx0 * scale, height - top * PT - cy1 * scale)))
+        note = (f"  clip {region}" if region else "") + (f"  scale {scale}" if scale != 1 else "")
         print(f"  {entry['id']:>4}  {w_in:.2f} x {h_in:.2f} in  at x={x}, top={top}  "
-              f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
+              f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}{note}")
 
     for i in range(len(boxes)):
         for j in range(i + 1, len(boxes)):
@@ -309,7 +384,11 @@ def main():
     with open(out, "wb") as fh:
         writer.write(fh)
 
-    sizes, small, unembedded = text_report(out, args.min_pt)
+    # the letters are the overlay's own text: a small box each, at scale 1
+    for lab in layout.get("labels", []):
+        placed.append(((lab["x"], lab["top"], lab["x"] + 0.3, lab["top"] + 0.3), 1.0,
+                       {(1.0, 0.0, 0.0)}, None))
+    sizes, small, unembedded = text_report(out, args.min_pt, placed)
     print("  text sizes (pt: runs): " +
           ", ".join(f"{k}: {v}" for k, v in sorted(sizes.items())))
     problems = 0

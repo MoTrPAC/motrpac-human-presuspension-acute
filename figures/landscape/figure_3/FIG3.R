@@ -36,8 +36,35 @@ suppressPackageStartupMessages({
   library(MotrpacHumanPreSuspensionAnalysis)
 })
 
-here <- dirname(sub("^--file=", "",
-                    grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+# The folder this script is in, however it was started. Rscript passes
+# --file=; source() leaves `ofile` on its frame; RStudio's Run/Source knows the
+# open file. Without this, an interactive run looks for NA/../lib.
+script_dir <- function() {
+  arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(arg) > 0) {
+    return(dirname(normalizePath(sub("^--file=", "", arg[1]))))
+  }
+  for (i in rev(seq_len(sys.nframe()))) {
+    f <- sys.frame(i)$ofile
+    if (!is.null(f)) return(dirname(normalizePath(f)))
+  }
+  if (requireNamespace("rstudioapi", quietly = TRUE) && rstudioapi::isAvailable()) {
+    p <- rstudioapi::getSourceEditorContext()$path
+    if (nzchar(p)) return(dirname(normalizePath(p)))
+  }
+  root <- Sys.getenv("LANDSCAPE_ROOT", unset = "")
+  if (nzchar(root)) return(file.path(root, "figure_3"))
+  if (file.exists("FIG3.R")) return(normalizePath("."))
+  stop("cannot tell where FIG3.R is. Run it with Rscript, source() it by ",
+       "path, or set LANDSCAPE_ROOT to the figures/landscape directory.",
+       call. = FALSE)
+}
+here <- script_dir()
+# panel_export.R locates figures/landscape/ from --file= too; tell it directly
+# so an interactive session resolves the same root.
+if (!nzchar(Sys.getenv("LANDSCAPE_ROOT", unset = ""))) {
+  Sys.setenv(LANDSCAPE_ROOT = normalizePath(file.path(here, ".."), winslash = "/"))
+}
 source(file.path(here, "..", "lib", "panel_export.R"))
 source(file.path(here, "..", "lib", "table_export.R"))
 source(file.path(here, "..", "lib", "highlights.R"))
@@ -72,10 +99,22 @@ re_vs_ee_features <- local({
 # the same three significance calls, with the intersection bars coloured to
 # match.
 
+# Print sizes, pt. Every panel is drawn at the size it is placed at in the
+# assembled figure (config/panel_map.json), so these are the printed sizes:
+# 6 pt for all text, 7 pt for titles. The e-g gene labels are 5 pt
+# (FIG3_ED4_helpers.R).
+FIG3_FS <- 6
+FIG3_FS_TITLE <- 7
+
 fig3a <- function() {
   panel_init("FIG3A")
+  final_plot <- draw_fig3a(re_vs_ee_features())
+  export_panel(function() print(final_plot), "FIG3A")
+}
 
-  categorized <- re_vs_ee_features()
+#' FIG3A's drawing, from the RE-vs-EE feature table.
+draw_fig3a <- function(categorized) {
+  fs <- FIG3_FS
 
   # "Only EE" / "Only RE" take the exercise-group palette; the two categories
   # that are not a single exercise group get their own colours.
@@ -110,7 +149,7 @@ fig3a <- function() {
       geom_point(
         data = not_re_ee_hit,
         aes(x = logFC_ADUEndur, y = logFC_ADUResist),
-        color = "grey", size = 0.5, shape = 20
+        color = "grey", size = 0.15, shape = 20
       ),
       nrow(not_re_ee_hit), "FIG3A"
     ) +
@@ -118,25 +157,40 @@ fig3a <- function() {
       geom_point(
         data = re_ee_hit,
         aes(x = logFC_ADUEndur, y = logFC_ADUResist, fill = Significant_in),
-        color = "black", size = 1.5, shape = 21, stroke = 0.4
+        color = "black", size = 0.8, shape = 21, stroke = 0.2
       ),
       nrow(re_ee_hit), "FIG3A"
     ) +
-    scale_fill_manual(values = category_colors) +
+    scale_fill_manual(values = category_colors, name = "Significant in") +
+    guides(fill = guide_legend(nrow = 1, override.aes = list(size = 1.6, stroke = 0.3))) +
     labs(
-      x = "logFC (EE vs Control)",
-      y = "logFC (RE vs Control)",
+      x = "logFC (EE vs CON)",
+      y = "logFC (RE vs CON)",
       title = NULL
     ) +
     facet_grid(~ tissue) +
-    theme_minimal() +
+    theme_minimal(base_size = fs) +
     theme(
+      text = element_text(size = fs, colour = "black"),
+      axis.text = element_text(size = fs, colour = "black"),
+      strip.text = element_text(size = FIG3_FS_TITLE),
+      panel.spacing.x = unit(2.5, "mm"),
       legend.position = "bottom",
-      strip.text = element_text(size = 12)
+      legend.margin = margin(0.5, 0, 1.5, 0),
+      legend.box.spacing = unit(0.5, "mm"),
+      legend.key.size = unit(2.4, "mm"),
+      legend.title = element_text(size = fs),
+      legend.text = element_text(size = fs),
+      plot.margin = margin(1, 1, 0, 1)
     )
 
   # One UpSet per tissue, in the tissue order the feature table is sorted into.
-  upset_list <- lapply(unique(categorized$tissue), function(tissue_i) {
+  # The set names are printed beside the first one only: the three share rows,
+  # and the scatter strips above already name the tissue, so the UpSets carry
+  # no tissue title of their own.
+  tissues <- unique(categorized$tissue)
+  upset_list <- lapply(tissues, function(tissue_i) {
+    first <- identical(tissue_i, tissues[1])
     df_tiss <- categorized |>
       dplyr::filter(tissue == tissue_i) |>
       dplyr::select(feature_id, assay, sig_contrast, sig_ee_single,
@@ -146,67 +200,121 @@ fig3a <- function() {
         c(sig_contrast, sig_ee_single, sig_re_single), ~ . == "Sig"
       )) |>
       dplyr::rename(
-        EE_vs_RE    = sig_contrast,
-        EE_vs_Ctrl  = sig_ee_single,
-        RE_vs_Ctrl  = sig_re_single
+        `EE vs RE`  = sig_contrast,
+        `EE vs CON` = sig_ee_single,
+        `RE vs CON` = sig_re_single
       ) |>
       # Drop features significant in none of the three comparisons.
-      dplyr::filter(EE_vs_RE | EE_vs_Ctrl | RE_vs_Ctrl)
+      dplyr::filter(`EE vs RE` | `EE vs CON` | `RE vs CON`)
 
     # upset_query() errors on an intersection a tissue has no members for, so
     # the triple intersection is only queried where it exists.
     custom_colors <- list(
-      color_intersection(c("EE_vs_RE", "EE_vs_Ctrl"), "Only EE"),
-      color_intersection(c("EE_vs_RE", "RE_vs_Ctrl"), "Only RE"),
-      color_intersection("EE_vs_RE", "Neither")
+      color_intersection(c("EE vs RE", "EE vs CON"), "Only EE"),
+      color_intersection(c("EE vs RE", "RE vs CON"), "Only RE"),
+      color_intersection("EE vs RE", "Neither")
     )
+
+    # The two intersections no category colours (significant against control
+    # only) take a light grey rather than ComplexUpset's dark default, so their
+    # black counts read. Queried only where the bar is drawn: upset_query()
+    # errors on an intersection below min_size.
+    only_set <- function(set) {
+      others <- setdiff(c("EE vs RE", "EE vs CON", "RE vs CON"), set)
+      sum(df_tiss[[set]] & !df_tiss[[others[1]]] & !df_tiss[[others[2]]])
+    }
+    for (set in c("RE vs CON", "EE vs CON")) {
+      if (only_set(set) >= 3) {
+        custom_colors[[length(custom_colors) + 1L]] <- upset_query(
+          intersect = set, fill = "grey78", color = "grey78",
+          only_components = "Intersection size"
+        )
+      }
+    }
 
     if (tissue_i == "muscle" || tissue_i == "blood") {
       # Appended by length rather than at a fixed index, so adding an entry to
       # the list above cannot silently overwrite this one.
       custom_colors[[length(custom_colors) + 1L]] <- color_intersection(
-        c("EE_vs_RE", "EE_vs_Ctrl", "RE_vs_Ctrl"), "Both Groups"
+        c("EE vs RE", "EE vs CON", "RE vs CON"), "Both Groups"
       )
     }
 
     ComplexUpset::upset(
       df_tiss,
-      intersect = c("EE_vs_RE", "EE_vs_Ctrl", "RE_vs_Ctrl"),
+      intersect = c("EE vs RE", "EE vs CON", "RE vs CON"),
       # Intersections are listed explicitly and neither they nor the sets are
       # re-sorted, so every tissue uses the same column order.
       sort_intersections = FALSE,
       sort_sets = FALSE,
       intersections = list(
-        c("EE_vs_RE", "EE_vs_Ctrl", "RE_vs_Ctrl"),
-        c("RE_vs_Ctrl", "EE_vs_RE"),
-        c("EE_vs_Ctrl", "EE_vs_RE"),
-        "EE_vs_RE",
-        "RE_vs_Ctrl",
-        "EE_vs_Ctrl"
+        c("EE vs RE", "EE vs CON", "RE vs CON"),
+        c("RE vs CON", "EE vs RE"),
+        c("EE vs CON", "EE vs RE"),
+        "EE vs RE",
+        "RE vs CON",
+        "EE vs CON"
       ),
-      name = tissue_i,
+      name = NULL,
       encode_sets = FALSE,
       min_size = 3,
       set_sizes = FALSE,
+      # Short bars: the exact counts are printed on them, so the bar height
+      # only has to show order of magnitude.
+      height_ratio = 0.8,
       base_annotations = list(
         # The assay fill legend is dropped here so it is not repeated per tissue.
-        "Intersection size" = intersection_size(counts = TRUE) +
+        # Counts are turned on end: upright, adjacent four-digit counts collide
+        # at print size (muscle's 2483 and 2480). A bar taller than 70% of the
+        # tallest carries its count inside, at its top; the rest above, with
+        # headroom for a four-digit count over a bar just under that cut. (At
+        # half the tallest, muscle's 2483 / 2480 bars were too short to hold
+        # their count and it ran out of the bottom.) All counts are black, and
+        # the bars no query colours (significant against control only) are a
+        # light grey so black reads on them.
+        "Intersection size" = intersection_size(
+          counts = TRUE,
+          bar_number_threshold = 0.7,
+          text_colors = c(on_background = "black", on_bar = "black"),
+          text = list(size = fs / .pt, angle = 90, vjust = 0.5),
+          text_mapping = aes(
+            y = exclusive_intersection_size,
+            hjust = ifelse(exclusive_intersection_size <=
+                             0.7 * max(exclusive_intersection_size, na.rm = TRUE),
+                           -0.15, 1.1)
+          )
+        ) +
+          scale_y_continuous(expand = expansion(mult = c(0, 0.75))) +
+          ylab(if (first) "Intersection\nsize" else NULL) +
           guides(fill = "none")
       ),
       matrix = intersection_matrix(
-        geom = geom_point(shape = "square", size = 3.5),
-        segment = geom_segment(linetype = "dotted")
+        geom = geom_point(shape = "square", size = 1.3),
+        segment = geom_segment(linetype = "dotted", linewidth = 0.25)
       ),
-      queries = custom_colors
+      queries = custom_colors,
+      themes = upset_modify_themes(list(
+        "Intersection size" = theme(
+          text = element_text(size = fs, colour = "black"),
+          axis.text.y = element_text(size = fs, colour = "black"),
+          axis.title.y = if (first) element_text(size = fs, lineheight = 0.9)
+                         else element_blank(),
+          plot.margin = margin(0, 1, 0, 1)
+        ),
+        "intersections_matrix" = theme(
+          text = element_text(size = fs, colour = "black"),
+          axis.text.y = if (first) element_text(size = fs, colour = "black") else element_blank(),
+          axis.title = element_blank(),
+          plot.margin = margin(0, 1, 0, 1)
+        )
+      ))
     )
   })
 
   combined_upset <- patchwork::wrap_plots(upset_list, nrow = 1)
 
-  final_plot <- scatter / combined_upset +
-    plot_layout(heights = c(1.5, 1.2))
-
-  export_panel(function() print(final_plot), "FIG3A")
+  scatter / combined_upset +
+    plot_layout(heights = c(1.35, 1))
 }
 
 # ---- FIG3B — muscle transcriptomics pathway enrichment, RE vs EE -----------
@@ -317,50 +425,105 @@ fig3b <- function() {
       )
     )
 
-  # Rows are drawn in the order they were selected, arm by arm, rather than
-  # alphabetically.
-  ordered_sets <- dplyr::pull(ora_figure, set_short)
-
-  modality_colors <- c(
-    "EE" = MotrpacHumanPreSuspensionAnalysis::HUMAN_EXERCISE_GROUP_COLORS[["ADUEndur"]],
-    "RE" = MotrpacHumanPreSuspensionAnalysis::HUMAN_EXERCISE_GROUP_COLORS[["ADUResist"]]
-  )
-
-  dotplot <- function() {
-    TMSig::enrichmap(
-      x = ora_figure,
-      n_top = 30L,
-      set_column = "set_short",
-      statistic_column = "neg_log10_p",
-      contrast_column = "contrast",
-      padj_column = "adj_p_value",
-      colors = unname(MotrpacHumanPreSuspensionAnalysis::ORA_COLORS),
-      heatmap_args = list(
-        column_title = "Muscle \n Transcriptomics",
-        row_order = ordered_sets,
-        cluster_columns = FALSE,
-        cluster_rows = FALSE,
-        na_col = "grey55",
-        top_annotation = HeatmapAnnotation(
-          Modality = c("EE", "RE"),
-          col = list(Modality = modality_colors),
-          show_annotation_name = TRUE
-        ),
-        heatmap_legend_param = list(
-          title = latex2exp::TeX("$\\bf{$-log$_{10}($P-Value$)}$")
-        )
-      ),
-      # enrichmap finishes with ComplexHeatmap::draw(), whose newpage default
-      # starts a fresh page on the device export_panel() already opened - leaving
-      # page 1 blank and the heatmap on page 2, which is the page Illustrator
-      # discards.
-      draw_args = list(newpage = FALSE)
-    )
+  # The curated subset drawn (config/highlights.json, "FIG3B"): the top 15 per
+  # arm above, minus the terms whose names were cut off at print size and the
+  # terms that repeat a concept already shown. Matched on set_short, the label
+  # the panel prints. A curated term missing from this run's top 15 is an
+  # error rather than a silently shorter panel.
+  curated <- highlight_pathways("FIG3B")$set
+  missing <- setdiff(curated, ora_figure$set_short)
+  if (length(missing) > 0) {
+    stop("FIG3B: ", length(missing), " curated term(s) not in this run's top 15 ",
+         "per arm: ", paste(missing, collapse = ", "),
+         "\n  The FIG3B selection in config/highlights.json was made against a ",
+         "different ORA than the one this build produced.", call. = FALSE)
   }
+  ora_figure <- dplyr::filter(ora_figure, set_short %in% curated)
 
-  # cairo_pdf: the adjusted-p legend labels enrichmap draws use U+2265 ("≥"),
-  # which base pdf() cannot encode under a Latin-1 Helvetica.
+  dotplot <- draw_fig3b(ora_figure)
   export_panel(dotplot, "FIG3B")
+}
+
+#' A pathway's printed label: the set name with underscores as spaces, in
+#' sentence case, so a full name fits on its bar at print size. Words with a
+#' digit, roman numerals and the acronyms below stay in capitals; labels that
+#' already carry lower case (MitoCarta-style names) are left as they are.
+FIG3B_ACRONYMS <- c("RNA", "DNA", "II", "III", "IV", "ATP", "NADH", "TCA", "S", "G1", "G2",
+                    "M", "MAPK", "TGF", "MHC")
+
+fig3b_label <- function(set_short) {
+  vapply(set_short, function(s) {
+    if (grepl("[a-z]", s)) return(s)
+    words <- strsplit(gsub("_", " ", s), " ")[[1]]
+    keep <- grepl("[0-9]", words) | words %in% FIG3B_ACRONYMS
+    words <- ifelse(keep, words, tolower(words))
+    out <- paste(words, collapse = " ")
+    paste0(toupper(substr(out, 1, 1)), substring(out, 2))
+  }, character(1), USE.NAMES = FALSE)
+}
+
+#' FIG3B's drawing: one bar per enriched pathway, its length -log10(p), its
+#' colour the arm (EE / RE) it was selected for, lightened so the pathway name
+#' written over it in black stays legible. The same form as Figure 1's pathway
+#' bars.
+#'
+#' Every term drawn has adj. p < 0.05 in the arm it was selected for; the
+#' figure legend says so. A term selected in both arms gets a bar for each,
+#' sharing its row.
+draw_fig3b <- function(ora_figure) {
+  fs <- FIG3_FS
+  arm_cols <- c(
+    EE = MotrpacHumanPreSuspensionAnalysis::HUMAN_EXERCISE_GROUP_COLORS[["ADUEndur"]],
+    RE = MotrpacHumanPreSuspensionAnalysis::HUMAN_EXERCISE_GROUP_COLORS[["ADUResist"]]
+  )
+  # 55% of the way to white: light enough for black text, still the arm's hue.
+  arm_fill <- vapply(arm_cols, function(col)
+    grDevices::colorRampPalette(c(col, "white"))(100)[56], character(1))
+
+  df <- data.frame(
+    set_short = as.character(ora_figure$set_short),
+    arm = as.character(ora_figure$contrast),
+    stat = ora_figure$neg_log10_p,
+    stringsAsFactors = FALSE
+  )
+  # Rows in the order they were selected, arm by arm (EE first), top down.
+  order_sets <- unique(df$set_short)
+  df$label <- factor(fig3b_label(df$set_short),
+                     levels = rev(fig3b_label(order_sets)))
+  df$arm <- factor(df$arm, levels = c("EE", "RE"))
+  labels <- df[!duplicated(df$set_short), ]
+
+  ggplot(df, aes(x = .data$stat, y = .data$label)) +
+    geom_col(aes(fill = .data$arm), width = 0.86,
+             position = position_dodge2(preserve = "single", padding = 0.05)) +
+    geom_text(data = labels, inherit.aes = FALSE,
+              mapping = aes(x = 0, y = .data$label, label = .data$label),
+              hjust = 0, nudge_x = 0, size = fs / .pt, colour = "black") +
+    scale_fill_manual(values = arm_fill, name = NULL, drop = FALSE) +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.02))) +
+    labs(title = "Muscle Transcriptomics", x = expression(-log[10](p)), y = NULL) +
+    guides(fill = guide_legend(nrow = 1, override.aes = list(colour = NA))) +
+    theme_minimal(base_size = fs) +
+    theme(
+      text = element_text(size = fs, colour = "black"),
+      axis.text.x = element_text(size = fs, colour = "black"),
+      axis.text.y = element_blank(),
+      axis.ticks.x = element_line(linewidth = 0.25),
+      axis.ticks.length.x = unit(0.6, "mm"),
+      axis.line.x = element_line(linewidth = 0.3),
+      panel.grid = element_blank(),
+      plot.title = element_text(size = FIG3_FS_TITLE, face = "bold", hjust = 0.5,
+                                margin = margin(0, 0, 0.8, 0)),
+      legend.position = "top",
+      legend.justification = "right",
+      legend.key.size = unit(2.4, "mm"),
+      legend.text = element_text(size = fs),
+      legend.margin = margin(0, 0, 0, 0),
+      legend.box.spacing = unit(0.4, "mm"),
+      # A 3 mm left margin, kept clear for the arrows assemble/ draws in from
+      # panel a's muscle UpSet.
+      plot.margin = margin(1, 1, 1, 3, "mm")
+    )
 }
 
 # ---- ST3a, ST3b — the ORA input lists --------------------------------------
@@ -431,38 +594,91 @@ fig3c = function() {
   sort(unique(as.character(opposite$tissue))), "tissue"
   )
 
-  ome_scale = ome_fill_scale(opposite$assay)
+  # Built before export_panel() opens its device: draw_fig3c() renders the two
+  # legends to grobs, and doing that on the open PDF starts a blank first page.
+  p = draw_fig3c(opposite, tissue_colors)
+  export_panel(p, "FIG3C")
+}
+
+#' One legend of a ggplot, as a grob, for placing inside a plot.
+legend_grob <- function(p) {
+  g <- ggplotGrob(p)
+  i <- grep("^guide-box", g$layout$name)
+  i <- i[vapply(g$grobs[i], function(x) !inherits(x, "zeroGrob"), logical(1))]
+  if (length(i) == 0) stop("no legend to extract", call. = FALSE)
+  g$grobs[[i[1]]]
+}
+
+# Short ome names for FIG3C's legend, so the ome and tissue keys fit together
+# in the plot's empty south-west corner.
+FIG3C_OME_SHORT <- c(Metabolomics = "Metab", Phosphoproteomics = "Phospho",
+                     Transcriptomics = "RNA", Proteomics = "Prot")
+
+#' FIG3C's drawing. Both legends sit inside the plot, stacked in its empty
+#' south-west corner, the ome names abbreviated. The EE / RE figurine icons
+#' added at assembly are dropped.
+draw_fig3c <- function(opposite, tissue_colors) {
+  fs <- FIG3_FS
+  ome_scale <- ome_fill_scale(opposite$assay)
+  short <- FIG3C_OME_SHORT[ome_scale$labels]
+  # unname(): a named labels vector is matched to the breaks by name.
+  ome_scale$labels <- unname(ifelse(is.na(short), ome_scale$labels, short))
+
+  legend_theme <- theme(
+    legend.title = element_text(size = fs, face = "bold"),
+    legend.text = element_text(size = fs),
+    legend.key.size = unit(2.4, "mm"),
+    legend.spacing.y = unit(0.4, "mm"),
+    legend.margin = margin(0.5, 0.5, 0.5, 0.5),
+    legend.background = element_rect(fill = scales::alpha("white", 0.8), colour = NA)
+  )
 
   # color and fill are mapped at the top level, not inside geom_point: the label
   # layer below recolours itself with after_scale(fill), which can only see an
   # aesthetic it inherits. The zero lines are drawn with inherit.aes = FALSE so
   # they do not pick up either scale.
-  p = ggplot(opposite, aes(x = .data$logFC_Endur, y = .data$logFC_Resist,
-                          color = .data$tissue, fill = .data$assay)) +
-    geom_hline(yintercept = 0, linewidth = 0.3, color = "grey80",
+  base = ggplot(opposite, aes(x = .data$logFC_Endur, y = .data$logFC_Resist,
+                             color = .data$tissue, fill = .data$assay)) +
+    geom_hline(yintercept = 0, linewidth = 0.25, color = "grey80",
                inherit.aes = FALSE) +
-    geom_vline(xintercept = 0, linewidth = 0.3, color = "grey80",
+    geom_vline(xintercept = 0, linewidth = 0.25, color = "grey80",
                inherit.aes = FALSE) +
-    geom_point(size = 3, shape = 21, stroke = 1) +
+    geom_point(size = 1.3, shape = 21, stroke = 0.5) +
     geom_text_repel(
       aes(label = .data$plot_label, color = after_scale(fill)),
-      size = 3.5, box.padding = 0.3, point.padding = 0.2,
+      size = fs / .pt, box.padding = 0.15, point.padding = 0.1,
       max.overlaps = Inf, max.iter = 10000, force = 2, force_pull = 1,
-      min.segment.length = 0, segment.size = 0.3, segment.alpha = 0.6,
+      min.segment.length = 0, segment.size = 0.2, segment.alpha = 0.6,
       show.legend = FALSE
     ) +
-    scale_color_manual(name = "Tissue", values = tissue_colors) +
-    scale_fill_manual(name = "Ome", values = ome_scale$colors,
+    scale_color_manual(name = "tissue", values = tissue_colors) +
+    scale_fill_manual(name = "ome", values = ome_scale$colors,
                       labels = ome_scale$labels) +
+    guides(fill = guide_legend(order = 1, override.aes = list(size = 1.6, color = "black", stroke = 0.3)),
+           color = guide_legend(order = 2, override.aes = list(size = 1.6, fill = "white", stroke = 0.7))) +
     labs(
       title = "Differential EE vs RE responses",
       x = "log2FC endurance",
       y = "log2FC resistance"
     ) +
-    theme_minimal() +
-    theme(text = element_text(size = 14))
+    theme_minimal(base_size = fs) +
+    theme(
+      text = element_text(size = fs, colour = "black"),
+      axis.text = element_text(size = fs, colour = "black"),
+      plot.title = element_text(size = FIG3_FS_TITLE, hjust = 0.5),
+      plot.margin = margin(1, 1, 1, 1)
+    ) +
+    legend_theme
 
-  export_panel(p, "FIG3C")
+  # One legend grob holding both keys, ome above tissue, left-aligned.
+  legends <- legend_grob(base + theme(legend.box = "vertical",
+                                      legend.box.just = "left",
+                                      legend.spacing.y = unit(0.6, "mm"),
+                                      legend.key.size = unit(2.2, "mm")))
+
+  base + theme(legend.position = "none") +
+    patchwork::inset_element(legends, left = 0, bottom = 0, right = 0.32, top = 0.5,
+                             align_to = "panel", clip = FALSE, on_top = TRUE)
 }
 
 # ---- FIG3D — CAR 6:0, BCKDHB, CBFA2T3 and LRRC14B trajectories -------------
@@ -477,7 +693,34 @@ fig3c = function() {
 
 fig3d <- function() {
   panel_init("FIG3D")
-  export_panel(single_feature_plot("FIG3D"), "FIG3D")
+  export_panel(fig3d_print_size(single_feature_plot("FIG3D")), "FIG3D")
+}
+
+#' The FIG3D catalog plot with every text element set to the printed size.
+#'
+#' The plot itself comes from single_feature_plots.R, which other figures share,
+#' so the sizes are applied here, over the whole patchwork, rather than there.
+#' Point and line sizes are the catalog's own.
+fig3d_print_size <- function(p) {
+  fs <- FIG3_FS
+  p & theme(
+    text = element_text(size = fs, colour = "black"),
+    axis.text = element_text(size = fs, colour = "black"),
+    axis.title = element_text(size = fs),
+    strip.text = element_text(size = fs, margin = margin(1, 1, 1, 1)),
+    plot.title = element_text(size = fs),
+    plot.subtitle = element_text(size = fs),
+    legend.text = element_text(size = fs),
+    # The catalog's legend titles (randomGroupCode, below_p_cutoff) are
+    # variable names, and with them the one-line legend is wider than the
+    # panel. Untitled, the group and significance keys stack on two lines.
+    legend.title = element_blank(),
+    legend.box = "vertical",
+    legend.spacing.y = unit(0.3, "mm"),
+    legend.key.size = unit(2.4, "mm"),
+    legend.margin = margin(0, 0, 0, 0),
+    plot.margin = margin(1, 1, 1, 1)
+  )
 }
 
 # ---- FIG3EFG — VO2peak association and acute response ----------------------

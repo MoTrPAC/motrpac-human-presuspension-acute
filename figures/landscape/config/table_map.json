@@ -162,7 +162,8 @@
       "supp_dir": "supp_table_7",
       "title": "Putative exerkine candidate lists",
       "tables": [
-        "ST7a"
+        "ST7a",
+        "ST7b"
       ]
     }
   ],
@@ -1557,6 +1558,46 @@
         "FIG6D"
       ],
       "pointer_script": "figure_6/ST6.R"
+    },
+    {
+      "table": "ST7b",
+      "supp_id": "ST7",
+      "slug": "secreted_da_genes",
+      "title": "Secreted exercise-responsive genes: HPA secretome location, plasma protein status and tissue-plasma direction",
+      "built_here": true,
+      "script": "figure_7/FIG7.R",
+      "output": "outputs/tables/ST7b_secreted_da_genes.tsv",
+      "data_packages": [
+        "MotrpacHumanPreSuspensionAnalysis"
+      ],
+      "columns": [
+        "ensembl_gene",
+        "gene_label",
+        "da_layers",
+        "secretome_group",
+        "hpa_secretome_location",
+        "plasma_status",
+        "plasma_direction",
+        "in_exerkine_list",
+        "concordance"
+      ],
+      "external_inputs": [
+        {
+          "what": "Human Protein Atlas secretome locations (hpa_secretome_location.tsv, trimmed from proteinatlas.tsv)",
+          "status": "vendored",
+          "path": "sources/figure_7/hpa_secretome_location.tsv",
+          "override_env_var": "ACUTE_HPA_SECRETOME_TSV",
+          "documented_in": "figure_7/FIG7S_secretome_steps.R"
+        }
+      ],
+      "co_generated_with": {
+        "panels": [
+          "FIG7S"
+        ],
+        "tables": [],
+        "script": "figure_7/FIG7.R"
+      },
+      "stage": "figure_script"
     },
     {
       "table": "ST7a",

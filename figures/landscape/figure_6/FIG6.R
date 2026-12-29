@@ -34,8 +34,31 @@ suppressPackageStartupMessages({
   library(MotrpacHumanPreSuspensionAnalysis)
 })
 
-here <- dirname(sub("^--file=", "",
-                    grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+# This script's folder, under Rscript, source() or RStudio's Source button.
+script_dir <- function() {
+  arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(arg) > 0) {
+    return(dirname(normalizePath(sub("^--file=", "", arg[1]))))
+  }
+  for (i in rev(seq_len(sys.nframe()))) {
+    f <- sys.frame(i)$ofile
+    if (!is.null(f)) return(dirname(normalizePath(f)))
+  }
+  if (requireNamespace("rstudioapi", quietly = TRUE) && rstudioapi::isAvailable()) {
+    p <- rstudioapi::getSourceEditorContext()$path
+    if (nzchar(p)) return(dirname(normalizePath(p)))
+  }
+  root <- Sys.getenv("LANDSCAPE_ROOT", unset = "")
+  if (nzchar(root)) return(file.path(root, "figure_6"))
+  if (file.exists("FIG6.R")) return(normalizePath("."))
+  stop("cannot tell where FIG6.R is. Run it with Rscript, source() it by ",
+       "path, or set LANDSCAPE_ROOT to the figures/landscape directory.",
+       call. = FALSE)
+}
+here <- script_dir()
+if (!nzchar(Sys.getenv("LANDSCAPE_ROOT", unset = ""))) {
+  Sys.setenv(LANDSCAPE_ROOT = normalizePath(file.path(here, ".."), winslash = "/"))
+}
 source(file.path(here, "..", "lib", "panel_export.R"))
 source(file.path(here, "..", "lib", "table_export.R"))
 source(file.path(here, "..", "lib", "highlights.R"))
@@ -43,6 +66,15 @@ source(file.path(here, "..", "single_feature_plots.R"))
 source(file.path(here, "FIG6_ED8_helpers.R"))
 
 # ---- shared ----------------------------------------------------------------
+
+# Printed sizes. c, d and e are drawn at the size they are placed at in the
+# assembled figure (config/panel_map.json), so these are sizes on the page:
+# 6 pt labels and keys; d's pathway names at 5 pt, the only size at which they
+# fit the column the layout gives d.
+FIG6_FS <- 6
+FIG6_FS_SMALL <- 5
+FIG6_HEATMAP_PRINT <- list(fontsize = FIG6_FS, star_fontsize = 7,
+                           cell_width = 2.4, cell_height = 2.4)
 
 # There is no shared loader here. The two loads more than one panel makes —
 # the muscle transcript DA (FIG6D, FIG6E) and the published TFEB ChIP sources
@@ -73,16 +105,24 @@ fig6c <- function() {
   if (nrow(da) == 0) {
     stop("no ", GENE, " phosphosite in the muscle phosphoproteome DA", call. = FALSE)
   }
-  # P19484_S122s -> TFEB.S122s
-  da$site <- paste(GENE, sub("^[^_]+_", "", da$feature_id), sep = ".")
+  # P19484_S122s -> S122s; the gene is named once, as the heatmap's title, so
+  # the rows stay short enough for 6 pt in the column the layout gives c.
+  da$site <- sub("^[^_]+_", "", da$feature_id)
 
   matrices <- exercise_contrast_matrices(da, key = "site")
   message(sprintf("        %d %s phosphosites over %d contrasts",
                   nrow(matrices$fc), GENE, ncol(matrices$fc)))
 
-  heatmap <- logfc_star_heatmap(matrices, breaks = c(min(matrices$fc, na.rm = TRUE), 0, 1))
+  low <- min(matrices$fc, na.rm = TRUE)
+  heatmap <- logfc_star_heatmap(
+    matrices, breaks = c(low, 0, 1),
+    print = c(FIG6_HEATMAP_PRINT, list(logfc_at = c(floor(low), 0, 1))))
+  heatmap@column_title <- GENE
+  heatmap@column_title_param$gp <- grid::gpar(fontsize = FIG6_FS, fontface = "bold")
+  heatmap@column_title_param$rot <- 0
 
-  export_panel(draw_heatmap(heatmap), "FIG6C")
+  # c carries the Modality / Timepoint keys for both c and e.
+  export_panel(draw_heatmap_print(heatmap, FIG6_FS), "FIG6C")
 }
 
 # ---- FIG6D — ORA of ChIP-bound TFEB targets at 3.5-4 h ---------------------
@@ -178,43 +218,65 @@ fig6d <- function() {
 
   # ---- plot ----
 
-  cell <- grid::unit(5, "mm")
+  # At print size: 2.3 mm cells, pathway names at 5 pt (FIG6_FS_SMALL), the
+  # column labels and keys at 6 pt. A dot's radius grows with -log10(adj p) up
+  # to DOT_CAP, where it is 0.4 of a cell, the legacy drawing's proportion.
+  cell_mm <- 2.3
+  max_r_mm <- 0.4 * cell_mm
   scale_max <- max(neg_log_p, na.rm = TRUE)
   col_fun <- circlize::colorRamp2(breaks = c(0, scale_max), colors = c("white", "#57347d"))
+  key_gp <- list(title_gp = grid::gpar(fontsize = FIG6_FS, fontface = "bold"),
+                 labels_gp = grid::gpar(fontsize = FIG6_FS),
+                 grid_height = grid::unit(FIG6_FS * 0.38, "mm"),
+                 grid_width = grid::unit(FIG6_FS * 0.38, "mm"))
+  # EE_3.5_4_hr_up -> EE 3.5/4 hr up
+  column_labels <- gsub("_", " ", sub("3.5_4_hr", "3.5/4_hr", colnames(neg_log_p), fixed = TRUE),
+                        fixed = TRUE)
 
   heatmap <- ComplexHeatmap::Heatmap(
     neg_log_p,
     col = col_fun,
     rect_gp = grid::gpar(type = "none"),
-    heatmap_legend_param = list(title = "-log10(adjusted p-value)",
-                                legend_direction = "vertical",
-                                legend_width = grid::unit(50, "mm"),
-                                at = c(0, round(scale_max, 2))),
-    width = ncol(neg_log_p) * cell, height = nrow(neg_log_p) * cell,
+    heatmap_legend_param = c(list(title = "-log10(adj. p)", direction = "horizontal",
+                                  title_position = "topleft",
+                                  legend_width = grid::unit(14, "mm"),
+                                  at = c(0, round(scale_max, 1))), key_gp),
+    width = ncol(neg_log_p) * grid::unit(cell_mm, "mm"),
+    height = nrow(neg_log_p) * grid::unit(cell_mm, "mm"),
     cluster_columns = FALSE, cluster_rows = TRUE,
+    row_dend_width = grid::unit(4, "mm"), row_dend_gp = grid::gpar(lwd = 0.5),
     show_column_names = TRUE, column_names_side = "top", show_row_names = TRUE,
+    column_labels = column_labels, column_names_rot = 90,
     cell_fun = function(j, i, x, y, width, height, fill) {
       value <- neg_log_p[i, j]
       significant <- !is.na(value) && value > -log10(ALPHA)
       grid::grid.rect(x = x, y = y, width, height,
-                      gp = grid::gpar(col = "#555555",
+                      gp = grid::gpar(col = "#555555", lwd = 0.4,
                                       fill = if (significant) "gray" else "white"))
       if (!is.na(value)) {
-        grid::grid.circle(x = x, y = y, r = min(value, DOT_CAP) * 0.02,
-                          gp = grid::gpar(fill = col_fun(value), col = "black"))
+        grid::grid.circle(x = x, y = y,
+                          r = grid::unit(min(value, DOT_CAP) / DOT_CAP * max_r_mm, "mm"),
+                          gp = grid::gpar(fill = col_fun(value), col = "black", lwd = 0.4))
       }
     },
     column_title_rot = 90, row_title_rot = 0,
-    column_names_gp = grid::gpar(fontsize = 8), row_names_gp = grid::gpar(fontsize = 8)
+    column_names_gp = grid::gpar(fontsize = FIG6_FS),
+    row_names_gp = grid::gpar(fontsize = FIG6_FS_SMALL)
   )
 
-  significance_legend <- ComplexHeatmap::Legend(
-    labels = c("< 0.05", ">= 0.05"), title = "BH Adjusted p-value", type = "grid",
-    legend_gp = grid::gpar(fill = c("gray", "white")), border = "black")
+  significance_legend <- do.call(ComplexHeatmap::Legend, c(list(
+    labels = c("< 0.05", ">= 0.05"), title = "BH adj. p", type = "grid",
+    title_position = "topleft", nrow = 1,
+    legend_gp = grid::gpar(fill = c("gray", "white")), border = "black"), key_gp))
 
-  export_panel(draw_heatmap(heatmap, legend_side = "left",
-                            annotation_legend_list = list(significance_legend)),
-               "FIG6D")
+  draw <- function() {
+    ComplexHeatmap::draw(
+      heatmap, heatmap_legend_side = "bottom",
+      heatmap_legend_list = list(significance_legend),
+      legend_gap = grid::unit(3, "mm"),
+      padding = grid::unit(c(1, 1, 1, 1), "mm"), newpage = FALSE)
+  }
+  export_panel(draw, "FIG6D")
 }
 
 # ---- ST6c — TFEB ChIP targets ----------------------------------------------
@@ -297,9 +359,13 @@ fig6e <- function() {
 
   matrices <- exercise_contrast_matrices(da, key = "gene_symbol")
 
-  heatmap <- logfc_star_heatmap(matrices, breaks = c(-1, 0, 1.5))
+  # No Modality / Timepoint keys: c, directly above, carries them.
+  heatmap <- logfc_star_heatmap(
+    matrices, breaks = c(-1, 0, 1.5),
+    print = c(FIG6_HEATMAP_PRINT, list(logfc_at = c(-1, 0, 1.5),
+                                       annotation_legend = FALSE)))
 
-  export_panel(draw_heatmap(heatmap), "FIG6E")
+  export_panel(draw_heatmap_print(heatmap, FIG6_FS), "FIG6E")
 }
 
 # ---- FIG6F — lactic acid trajectories --------------------------------------

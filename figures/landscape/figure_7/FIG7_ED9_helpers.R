@@ -29,10 +29,25 @@ SECRETOME_TISSUE_ASSAYS <- list(
 )
 
 # COMPARTMENTS integrated channel, best score over the four extracellular
-# locations. FIG7A shows genes at or above COMPARTMENTS_MAIN_SCORE; ED9B the rest.
+# locations. COMPARTMENTS_MAIN_SCORE is one of FIG7A's two extracellular tests;
+# see exerkine_main_genes().
 COMPARTMENTS_LOCATIONS <- c("Extracellular region", "Extracellular space",
                             "Extracellular exosome", "Extracellular vesicle")
 COMPARTMENTS_MAIN_SCORE <- 4
+
+#' The candidate genes FIG7A draws; ED9B draws every other candidate. A gene is
+#' in when its plasma protein rises after exercise and it is extracellular by
+#' either annotation: a COMPARTMENTS score of at least COMPARTMENTS_MAIN_SCORE,
+#' or an HPA secretome location (FIG7S's secreted genes). The one rule for both
+#' panels, so no gene can appear in both or in neither.
+#'
+#' @param secreted gene symbols HPA calls secreted (hpa_secreted_symbols(),
+#'   from FIG7S_secretome_steps.R).
+exerkine_main_genes <- function(candidates, secreted) {
+  keep <- candidates$blood_direction == "Up" &
+    (candidates$score >= COMPARTMENTS_MAIN_SCORE | candidates$gene_symbol %in% secreted)
+  unique(candidates$gene_symbol[keep])
+}
 
 CCN1_TRANSCRIPT_ID <- "ENSG00000142871.18"
 CCN1_RECEPTOR_GENES <- c("KDR", "ITGAV", "ITGA5", "ITGB3", "ITGB1", "ITGA2B", "ITGA6",
@@ -296,7 +311,11 @@ candidate_heatmap_matrix <- function(candidates) {
 
 #' Exercise arm and extracellular score beside each heatmap row, indexed by
 #' the matrix's row names.
-candidate_row_annotation <- function(candidates, genes, score_range, ...) {
+#'
+#' @param print NULL for the legacy drawing (ED9B). Otherwise a list with
+#'   fontsize (pt) and cell_width / cell_height (mm), for a panel drawn at its
+#'   printed size.
+candidate_row_annotation <- function(candidates, genes, score_range, ..., print = NULL) {
   meta <- unique(candidates[, c("gene_symbol", "Exercise2", "score")])
   if (anyDuplicated(meta$gene_symbol)) {
     stop("a candidate gene carries more than one arm or score: ",
@@ -305,35 +324,133 @@ candidate_row_annotation <- function(candidates, genes, score_range, ...) {
   }
   meta <- meta[match(genes, meta$gene_symbol), , drop = FALSE]
   fill <- circlize::colorRamp2(score_range, c("white", "green"))
-  ComplexHeatmap::rowAnnotation(
-    Exercise = meta$Exercise2,
-    Score = ComplexHeatmap::anno_barplot(
-      meta$score,
-      gp = grid::gpar(fill = fill(meta$score)),
-      ylim = score_range,
-      ...
-    ),
-    col = list(Exercise = EXERCISE_COLORS[c("EE", "RE", "Both")])
+  if (is.null(print)) {
+    return(ComplexHeatmap::rowAnnotation(
+      Exercise = meta$Exercise2,
+      Score = ComplexHeatmap::anno_barplot(
+        meta$score,
+        gp = grid::gpar(fill = fill(meta$score)),
+        ylim = score_range,
+        ...
+      ),
+      col = list(Exercise = EXERCISE_COLORS[c("EE", "RE", "Both")])
+    ))
+  }
+  fs <- print$fontsize
+  args <- list(...)
+  axis_param <- c(args$axis_param %||% list(),
+                  list(gp = grid::gpar(fontsize = fs), side = "bottom", facing = "outside"))
+  args$axis_param <- NULL
+  key <- list(
+    title_gp = grid::gpar(fontsize = fs, fontface = "bold"),
+    labels_gp = grid::gpar(fontsize = fs),
+    grid_height = grid::unit(fs * 0.38, "mm"),
+    grid_width = grid::unit(fs * 0.38, "mm")
   )
+  annos <- list(Exercise = meta$Exercise2)
+  cols <- list(Exercise = EXERCISE_COLORS[c("EE", "RE", "Both")])
+  keys <- list(Exercise = c(key, list(nrow = 1)))
+  # Optional: a column marking rows that are also secretome hits (FIG7S). The
+  # column is named at its foot and explained in the caption; a key of its own
+  # would not fit under the narrow panel.
+  show <- c(Exercise = TRUE)
+  if (!is.null(print$secretome_hits)) {
+    annos$Secretome <- ifelse(print$secretome_hits, "Hit", "No")
+    cols$Secretome <- c(Hit = "#2C7FB8", No = "white")
+    show <- c(show, Secretome = FALSE)
+  }
+  do.call(ComplexHeatmap::rowAnnotation, c(annos, list(
+    show_legend = show,
+    Score = do.call(ComplexHeatmap::anno_barplot, c(list(
+      meta$score,
+      which = "row",
+      gp = grid::gpar(fill = fill(meta$score), lwd = 0.3),
+      ylim = score_range,
+      axis_param = axis_param,
+      width = grid::unit(print$score_width %||% 7, "mm")
+    ), args)),
+    col = cols,
+    simple_anno_size = grid::unit(print$cell_width, "mm"),
+    gap = grid::unit(0.6, "mm"),
+    annotation_name_gp = grid::gpar(fontsize = fs),
+    annotation_name_side = "bottom",
+    annotation_name_rot = 90,
+    annotation_legend_param = keys
+  )))
 }
 
-candidate_heatmap <- function(m, colors, row_annotation) {
+#' Short tissue-ome column names for the print drawings ("Muscle - Transcript"
+#' -> "Muscle RNA"): rotated, they set the panel's height.
+short_candidate_colnames <- function(x) {
+  sub(" - Transcript$", " RNA", sub(" - Protein$", " protein", sub(" - Phospho$", " phospho", x)))
+}
+
+#' The COMPARTMENTS cut-off as a dashed line on the Score bars, in every row
+#' slice. Call after ComplexHeatmap::draw().
+mark_compartments_cutoff <- function(n_slices = 1) {
+  for (k in seq_len(n_slices)) {
+    ComplexHeatmap::decorate_annotation("Score", slice = k, {
+      grid::grid.lines(grid::unit(c(COMPARTMENTS_MAIN_SCORE, COMPARTMENTS_MAIN_SCORE), "native"),
+                       grid::unit(c(0, 1), "npc"),
+                       gp = grid::gpar(lty = "22", lwd = 0.4, col = "grey30"))
+    })
+  }
+}
+
+#' @param print NULL for the legacy drawing, or the list described at
+#'   candidate_row_annotation(); print$row_split, if given, splits the rows
+#'   into labelled groups (a factor over the matrix's rows).
+candidate_heatmap <- function(m, colors, row_annotation, print = NULL) {
+  if (is.null(print)) {
+    return(ComplexHeatmap::Heatmap(
+      m,
+      name = "LogFC-Blood Direction",
+      col = colors,
+      show_row_names = TRUE,
+      show_column_names = TRUE,
+      row_names_gp = grid::gpar(fontsize = 10, fontface = "bold"),
+      column_names_gp = grid::gpar(fontsize = 10, fontface = "bold"),
+      heatmap_legend_param = list(
+        title = "Blood & Tissue Direction",
+        at = names(colors),
+        labels = unname(CANDIDATE_CELL_LEGEND[names(colors)]),
+        legend_gp = grid::gpar(fill = colors)
+      ),
+      right_annotation = row_annotation,
+      border = TRUE
+    ))
+  }
+  fs <- print$fontsize
   ComplexHeatmap::Heatmap(
     m,
     name = "LogFC-Blood Direction",
     col = colors,
+    rect_gp = grid::gpar(col = "grey85", lwd = 0.3),
     show_row_names = TRUE,
     show_column_names = TRUE,
-    row_names_gp = grid::gpar(fontsize = 10, fontface = "bold"),
-    column_names_gp = grid::gpar(fontsize = 10, fontface = "bold"),
+    row_names_gp = grid::gpar(fontsize = fs),
+    column_names_gp = grid::gpar(fontsize = fs),
+    column_names_rot = 90,
+    width = grid::unit(print$cell_width * ncol(m), "mm"),
+    height = grid::unit(print$cell_height * nrow(m), "mm"),
     heatmap_legend_param = list(
-      title = "Blood & Tissue Direction",
+      title = "Blood & tissue direction",
       at = names(colors),
       labels = unname(CANDIDATE_CELL_LEGEND[names(colors)]),
-      legend_gp = grid::gpar(fill = colors)
+      legend_gp = grid::gpar(fill = colors),
+      border = "grey60",
+      title_gp = grid::gpar(fontsize = fs, fontface = "bold"),
+      labels_gp = grid::gpar(fontsize = fs),
+      grid_height = grid::unit(fs * 0.38, "mm"),
+      grid_width = grid::unit(fs * 0.38, "mm")
     ),
     right_annotation = row_annotation,
-    border = TRUE
+    row_split = print$row_split,
+    row_title_gp = grid::gpar(fontsize = fs, fontface = "bold"),
+    row_title_rot = 90,
+    row_gap = grid::unit(1.5, "mm"),
+    border = TRUE,
+    border_gp = grid::gpar(lwd = 0.5)
   )
 }
 

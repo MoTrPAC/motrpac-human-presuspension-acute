@@ -1,0 +1,20 @@
+{
+  "$comment": [
+    "Extended Data 9 - secretome supplement. Three panels, as submitted: a the exerkine",
+    "candidates' tissue overlap (ED9A), b the candidates not in Fig. 7b (ED9B), c CCN1 in",
+    "adipose against muscle (ED9D, printed as c). ED9C (FLNA S1533) is built but not placed."
+  ],
+  "page_in": [6.5, 7.87],
+  "output": "ExtDataFig9_Secretome_supp.pdf",
+  "label_pt": 8,
+  "panels": [
+    {"id": "a", "panel": "ED9A", "x": 0.05, "top": 0.05},
+    {"id": "b", "panel": "ED9B", "x": 3.9, "top": 0.2},
+    {"id": "c", "panel": "ED9D", "x": 0.05, "top": 4.27}
+  ],
+  "labels": [
+    {"text": "a", "x": 0, "top": 0},
+    {"text": "b", "x": 3.92, "top": 0.12},
+    {"text": "c", "x": 0, "top": 4.22}
+  ]
+}

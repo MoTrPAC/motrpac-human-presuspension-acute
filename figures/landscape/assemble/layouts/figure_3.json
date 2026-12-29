@@ -1,0 +1,30 @@
+{
+  "$comment": "Figure 3, one 6.5 x 7.87 in page. a-b across the top; c over d on the left; e-g as three columns on the right. Each panel is drawn by figure_3/FIG3.R at the size it is placed at here (config/panel_map.json). The e, f and g letters sit just above the start of each column's title (FIG3EFG titles start 0.08, 1.35 and 2.57 in into the panel).",
+  "output": "Figure3_RE_vs_EE.pdf",
+  "page_in": [6.5, 7.87],
+  "label_pt": 8,
+  "panels": [
+    {"id": "a",   "panel": "FIG3A",   "x": 0,    "top": 0},
+    {"id": "b",   "panel": "FIG3B",   "x": 4.25, "top": 0},
+    {"id": "c",   "panel": "FIG3C",   "x": 0,    "top": 2.42},
+    {"id": "d",   "panel": "FIG3D",   "x": 0,    "top": 4.32},
+    {"id": "efg", "panel": "FIG3EFG", "x": 2.55, "top": 2.42}
+  ],
+  "labels": [
+    {"text": "a", "x": 0,     "top": 0},
+    {"text": "b", "x": 4.25,  "top": 0},
+    {"text": "c", "x": 0,     "top": 2.42},
+    {"text": "d", "x": 0,     "top": 4.32},
+    {"text": "e", "x": 2.626, "top": 2.39},
+    {"text": "f", "x": 3.898, "top": 2.39},
+    {"text": "g", "x": 5.115, "top": 2.39}
+  ],
+  "arrows": [
+    {"$comment": "Only EE (orange) column of a's muscle UpSet -> the EE bars of b. Drops from under the column (centre x 3.576), runs along a's bottom margin, climbs b's 3 mm left margin and points at the middle of b's EE block (rows 1-8).",
+     "points": [[3.576, 2.27], [3.576, 2.315], [4.272, 2.315], [4.272, 0.73], [4.36, 0.73]],
+     "color": "#d95f02", "width_pt": 0.75, "head_pt": 3.5},
+    {"$comment": "Only RE (green) column (centre x 3.428) -> the RE bars of b (rows 9-16). Runs below and outside the orange arrow so the two never cross.",
+     "points": [[3.428, 2.27], [3.428, 2.335], [4.292, 2.335], [4.292, 1.56], [4.36, 1.56]],
+     "color": "#1b9e77", "width_pt": 0.75, "head_pt": 3.5}
+  ]
+}

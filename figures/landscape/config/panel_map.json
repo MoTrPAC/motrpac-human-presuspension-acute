@@ -54,7 +54,9 @@
       "folder": "figure_1",
       "title": "Study design and cohort overview",
       "panels": [
-        "FIG1C"
+        "FIG1BC",
+        "FIG1C",
+        "FIG1DE"
       ],
       "not_built": [
         {
@@ -279,6 +281,7 @@
       "folder": "figure_7",
       "title": "Secretome",
       "panels": [
+        "FIG7S",
         "FIG7A",
         "FIG7B",
         "FIG7C",
@@ -314,6 +317,65 @@
     }
   ],
   "panels": [
+    {
+      "panel": "FIG1BC",
+      "figure_id": "FIG1",
+      "slug": "sampling_and_data",
+      "title": "Sampling timeline with samples measured per ome, tissue, exercise group and timepoint (merged B + C; candidate to replace FIG1B and FIG1C)",
+      "script": "figure_1/FIG1BC.R",
+      "output": "outputs/panels/figure_1/FIG1BC_sampling_and_data.pdf",
+      "width_in": 6,
+      "height_in": 2.5,
+      "seed": 0,
+      "stochastic": [],
+      "data_packages": [
+        "MotrpacHumanPreSuspensionData",
+        "MotrpacHumanPreSuspensionAnalysis"
+      ],
+      "external_inputs": [
+        {
+          "what": "ATAC-seq and methylCap-seq QC objects, downloaded into EPIGEN_QC_DIR by load_qc(epigen = TRUE)",
+          "produced_by": "Downloaded at run time by load_qc(epigen = TRUE) from the c2.0 data-hub prefix gs://motrpac-data-hub/analysis/human-precovid-sed-adu/c2.0, and cached under the directory EPIGEN_QC_DIR names. Neither data package ships them.",
+          "env_var": null,
+          "status": "derived",
+          "documented_in": "docs/external_dependencies.md"
+        },
+        {
+          "what": "Group icons (BioRender, credited in the figure legend) and tissue icons, as transparent PNGs",
+          "produced_by": "Vendored in figure_1/assets/biorender/group_{RE,EE,CON}.png and figure_1/assets/icons/{blood,adipose,muscle}.png",
+          "env_var": null,
+          "status": "vendored",
+          "documented_in": "figure_1/FIG1BC_MERGE_PLAN.md"
+        }
+      ],
+      "co_generated_tables": []
+    },
+    {
+      "panel": "FIG1DE",
+      "figure_id": "FIG1",
+      "slug": "da_overview",
+      "title": "Percent of features DA per ome x tissue x group, cross-tissue UpSet, and pathways enriched in the three-tissue set (old FIG2A + FIG2B + FIG2Bii, redrawn for one 6.5 in row)",
+      "script": "figure_1/FIG1DE.R",
+      "output": "outputs/panels/figure_1/FIG1DE_da_overview.pdf",
+      "width_in": 6.5,
+      "height_in": 1.9,
+      "seed": 0,
+      "stochastic": [],
+      "data_packages": [
+        "MotrpacHumanPreSuspensionAnalysis"
+      ],
+      "external_inputs": [
+        {
+          "what": "Epigenomics differential-analysis tables, 5 files totalling 7.70 GB (ATAC muscle and PBMC, methylCap muscle, EDTA and adipose)",
+          "produced_by": "Downloaded by load_differential_analysis(epigen = TRUE) from the public CloudFront release, as for FIG2A. Only on the first run: the panel's input tables are then cached in staging/derived/fig1de_inputs.rds (FIG1DE_REFRESH=1 rebuilds).",
+          "env_var": null,
+          "status": "external",
+          "documented_in": "docs/external_dependencies.md"
+        }
+      ],
+      "needs_external_inputs": true,
+      "co_generated_tables": []
+    },
     {
       "panel": "FIG1C",
       "figure_id": "FIG1",
@@ -797,8 +859,8 @@
       "title": "logFC resistance vs endurance exercise, per tissue x ome, with UpSet bars",
       "script": "figure_3/FIG3.R",
       "output": "outputs/panels/figure_3/FIG3A_re_vs_ee_logfc_scatter.pdf",
-      "width_in": 12,
-      "height_in": 8,
+      "width_in": 4.2,
+      "height_in": 2.35,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -813,8 +875,8 @@
       "title": "Muscle transcriptomics pathway enrichment, RE vs EE",
       "script": "figure_3/FIG3.R",
       "output": "outputs/panels/figure_3/FIG3B_muscle_pathway_enrichment_dotplot.pdf",
-      "width_in": 7.5,
-      "height_in": 7.5,
+      "width_in": 2.25,
+      "height_in": 2.35,
       "device": "cairo_pdf",
       "device_reason": "TMSig::enrichmap builds its adjusted-p legend labels with U+2265. Base pdf() substitutes '>=' for it; the Analysis package's own plot_enrich_heatmap uses cairo_pdf for the same reason.",
       "seed": 0,
@@ -839,8 +901,8 @@
       "title": "Features responding in opposite directions to endurance and resistance exercise",
       "script": "figure_3/FIG3.R",
       "output": "outputs/panels/figure_3/FIG3C_opposite_ee_re_scatter.pdf",
-      "width_in": 6,
-      "height_in": 6,
+      "width_in": 2.45,
+      "height_in": 1.85,
       "device": "cairo_pdf",
       "device_reason": "Ported from a ggsave(device = cairo_pdf) call; ggrepel labels carry gene and metabolite names whose glyphs base pdf() may not encode.",
       "seed": 0,
@@ -859,8 +921,8 @@
       "title": "Feature trajectories diverging between RE and EE: CAR 6:0, BCKDHB, CBFA2T3, LRRC14B",
       "script": "figure_3/FIG3.R",
       "output": "outputs/panels/figure_3/FIG3D_diverging_feature_trajectories.pdf",
-      "width_in": 3.43,
-      "height_in": 3.08,
+      "width_in": 2.45,
+      "height_in": 3.5,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -875,8 +937,8 @@
       "title": "VO2peak association and acute response, EE-specific, RE-specific and shared transcripts",
       "script": "figure_3/FIG3.R",
       "output": "outputs/panels/figure_3/FIG3EFG_vo2max_dumbbell_combined.pdf",
-      "width_in": 19,
-      "height_in": 22,
+      "width_in": 3.95,
+      "height_in": 5.45,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -1069,8 +1131,8 @@
       "title": "Fuzzy c-means cluster centroid trajectories, labelled",
       "script": "figure_4/FIG4.R",
       "output": "outputs/panels/figure_4/FIG4C_cluster_centroid_sparklines.pdf",
-      "width_in": 4.5,
-      "height_in": 0.9,
+      "width_in": 6.5,
+      "height_in": 1.4,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -1085,8 +1147,8 @@
       "title": "Cluster ome composition and top pathway enrichment",
       "script": "figure_4/FIG4.R",
       "output": "outputs/panels/figure_4/FIG4D_cluster_composition_enrichment.pdf",
-      "width_in": 7,
-      "height_in": 1.6,
+      "width_in": 6.5,
+      "height_in": 0.88,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -1101,8 +1163,8 @@
       "title": "Fuzzy c-means cluster centroid trajectories, peak-spaced labels",
       "script": "figure_4/FIG4.R",
       "output": "outputs/panels/figure_4/FIG4E_cluster_centroid_sparklines_spaced.pdf",
-      "width_in": 1.5,
-      "height_in": 0.9,
+      "width_in": 3.15,
+      "height_in": 1.25,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -1133,8 +1195,8 @@
       "title": "Cross-tissue RNA latent variables against the acute response",
       "script": "figure_4/FIG4.R",
       "output": "outputs/panels/figure_4/FIG4G_crosstissue_rna_plier_bubbleheatmap.pdf",
-      "width_in": 12,
-      "height_in": 8,
+      "width_in": 3.15,
+      "height_in": 1.0,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -1160,8 +1222,8 @@
       "title": "Top pathways of the selected cross-tissue RNA latent variables",
       "script": "figure_4/FIG4.R",
       "output": "outputs/panels/figure_4/FIG4H_crosstissue_rna_plier_pathways.pdf",
-      "width_in": 8,
-      "height_in": 8,
+      "width_in": 3.15,
+      "height_in": 1.85,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -1187,8 +1249,8 @@
       "title": "TAMALIN transcript trajectory in adipose, blood and muscle",
       "script": "figure_4/FIG4.R",
       "output": "outputs/panels/figure_4/FIG4I_tamalin_trajectories.pdf",
-      "width_in": 5.145,
-      "height_in": 1.54,
+      "width_in": 3.15,
+      "height_in": 0.95,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2005,8 +2067,8 @@
       "title": "TFEB phosphosite log fold change in muscle, EE and RE",
       "script": "figure_6/FIG6.R",
       "output": "outputs/panels/figure_6/FIG6C_tfeb_phosphosite_heatmap.pdf",
-      "width_in": 8,
-      "height_in": 8,
+      "width_in": 1.55,
+      "height_in": 2.14,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2021,8 +2083,8 @@
       "title": "ORA of ChIP-bound TFEB targets up or down at 3.5-4 h, EE and RE",
       "script": "figure_6/FIG6.R",
       "output": "outputs/panels/figure_6/FIG6D_tfeb_chip_target_ora.pdf",
-      "width_in": 10,
-      "height_in": 16,
+      "width_in": 2.6,
+      "height_in": 3.62,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2083,8 +2145,8 @@
       "title": "Muscle transcript response of the shared SC-ION targets of TFEB and RXRA",
       "script": "figure_6/FIG6.R",
       "output": "outputs/panels/figure_6/FIG6E_tfeb_rxra_shared_targets_heatmap.pdf",
-      "width_in": 8,
-      "height_in": 6,
+      "width_in": 1.15,
+      "height_in": 1.52,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2282,14 +2344,49 @@
       "external_inputs": []
     },
     {
+      "panel": "FIG7S",
+      "figure_id": "FIG7",
+      "slug": "secretome_steps",
+      "title": "Exercise-responsive genes filtered to the HPA secretome, plasma protein and tissue-plasma direction (printed as panel a)",
+      "script": "figure_7/FIG7.R",
+      "output": "outputs/panels/figure_7/FIG7S_secretome_steps.pdf",
+      "width_in": 6.36,
+      "height_in": 1.2,
+      "seed": 0,
+      "stochastic": [],
+      "data_packages": [
+        "MotrpacHumanPreSuspensionAnalysis"
+      ],
+      "external_inputs": [
+        {
+          "what": "Human Protein Atlas secretome locations (hpa_secretome_location.tsv, trimmed from proteinatlas.tsv)",
+          "status": "vendored",
+          "path": "sources/figure_7/hpa_secretome_location.tsv",
+          "override_env_var": "ACUTE_HPA_SECRETOME_TSV",
+          "documented_in": "figure_7/FIG7S_secretome_steps.R"
+        },
+        {
+          "what": "COMPARTMENTS integrated channel, extracellular locations (compartments_extracellular.tsv), for the in_exerkine_list column",
+          "status": "vendored",
+          "path": "sources/figure_7/compartments_extracellular.tsv",
+          "override_env_var": "ACUTE_COMPARTMENTS_TSV",
+          "documented_in": "docs/external_dependencies.md"
+        }
+      ],
+      "needs_external_inputs": true,
+      "co_generated_tables": [
+        "ST7b"
+      ]
+    },
+    {
       "panel": "FIG7A",
       "figure_id": "FIG7",
       "slug": "exerkine_candidate_heatmap",
       "title": "Exerkine candidates: tissue direction against plasma direction",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7A_exerkine_candidate_heatmap.pdf",
-      "width_in": 5,
-      "height_in": 10,
+      "width_in": 1.75,
+      "height_in": 6.64,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2316,8 +2413,8 @@
       "title": "CX3CL1 (fractalkine) across muscle and adipose transcript and Olink",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7B_cx3cl1_trajectories.pdf",
-      "width_in": 5.7783,
-      "height_in": 1.6522,
+      "width_in": 4.72,
+      "height_in": 1.45,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2332,8 +2429,8 @@
       "title": "CCN1 across muscle and adipose transcript, blood Olink and muscle protein",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7C_ccn1_trajectories.pdf",
-      "width_in": 4,
-      "height_in": 3.08,
+      "width_in": 3,
+      "height_in": 4.2,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2348,8 +2445,8 @@
       "title": "CCN1 against its receptor transcripts, within tissue, arm and timepoint",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7D_ccn1_receptor_correlation.pdf",
-      "width_in": 3.5,
-      "height_in": 7,
+      "width_in": 1.72,
+      "height_in": 4.85,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2365,8 +2462,8 @@
       "title": "Exerkine candidates shared across tissues, by exercise arm",
       "script": "figure_7/ED9.R",
       "output": "outputs/panels/extended_data_9/ED9A_exerkine_tissue_upset.pdf",
-      "width_in": 8,
-      "height_in": 12,
+      "width_in": 3.85,
+      "height_in": 4.15,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2390,8 +2487,8 @@
       "title": "Exerkine candidates not shown in FIG7A",
       "script": "figure_7/ED9.R",
       "output": "outputs/panels/extended_data_9/ED9B_exerkine_candidate_heatmap_rest.pdf",
-      "width_in": 4.5,
-      "height_in": 15,
+      "width_in": 2.6,
+      "height_in": 7.45,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2431,8 +2528,8 @@
       "title": "CCN1 transcript in adipose against muscle, per timepoint",
       "script": "figure_7/ED9.R",
       "output": "outputs/panels/extended_data_9/ED9D_ccn1_adipose_muscle_scatter.pdf",
-      "width_in": 10,
-      "height_in": 10,
+      "width_in": 3.85,
+      "height_in": 3.55,
       "seed": 0,
       "stochastic": [],
       "data_packages": [

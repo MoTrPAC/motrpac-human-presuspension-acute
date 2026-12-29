@@ -179,7 +179,11 @@ load_landscape_env <- function(root = NULL) {
     # "${NAME:-default}" -> default
     value <- sub("^\\$\\{[A-Za-z0-9_]+:-", "", value)
     value <- sub("\\}$", "", value)
-    value <- gsub("\\$\\{?LANDSCAPE_ROOT\\}?", root, value)
+    # Forward slashes: a Windows root carries backslashes, which gsub() reads
+    # as escapes in the replacement and drops, turning C:\Users\... into
+    # C:Users... (a drive-relative path that silently lands somewhere else).
+    value <- gsub("\\$\\{?LANDSCAPE_ROOT\\}?",
+                  gsub("\\", "/", root, fixed = TRUE), value)
     # This is not a shell. A value still carrying a substitution, a backtick or
     # a nested expansion cannot be resolved here, and setting the literal is
     # worse than leaving the variable unset for the code default to handle.

@@ -441,13 +441,27 @@ plier_annotation_colors <- function() {
 #' rather than unified: the RNA panel outlines its cells in black and draws the
 #' bubble at the full radius, the metabolomics panel outlines in grey and divides
 #' the radius by 1.4. Unifying them is a decision about the figure, not a port.
+#'
+#' The last four arguments exist for drawing at print size (FIG4G) and default
+#' to the legacy drawing, which ED6E keeps: `legend_fontsize` and
+#' `row_fontsize` set the legend and row-label fonts (NULL leaves
+#' ComplexHeatmap's defaults), `circle_lwd` the bubble outline, and
+#' `legend_point_mm` the key's point sizes, which should follow the drawn
+#' bubbles' diameters (2 x size / radius_divisor mm).
 plier_bubble_heatmap <- function(effect, size, comparisons,
                                  cell_border = "black",
                                  radius_divisor = 1,
                                  cell_size = grid::unit(6, "mm"),
                                  size_cap = 3,
                                  effect_limit = 0.5,
-                                 base_fontsize = 14) {
+                                 base_fontsize = 14,
+                                 legend_fontsize = NULL,
+                                 row_fontsize = NULL,
+                                 circle_lwd = 2,
+                                 legend_point_mm = c(0, 2, 4, 6),
+                                 anno_size = NULL,
+                                 legend_titles = c("log2FC", "-log10(adj_p)"),
+                                 legend_point_ncol = 1) {
   stopifnot(identical(dimnames(effect), dimnames(size)))
 
   annotation_df <- comparisons[colnames(effect), c("Tissue", "Modality", "Timepoint"), drop = FALSE]
@@ -472,7 +486,9 @@ plier_bubble_heatmap <- function(effect, size, comparisons,
       title_gp = grid::gpar(fontsize = 0.9 * base_fontsize, fontface = "bold"),
       labels_gp = grid::gpar(fontsize = 0.9 * base_fontsize)
     ),
-    annotation_name_side = "left"
+    annotation_name_side = "left",
+    # NULL keeps ComplexHeatmap's 5 mm strips; FIG4G makes them one cell tall.
+    simple_anno_size = if (is.null(anno_size)) ComplexHeatmap::ht_opt("simple_anno_size") else anno_size
   )
 
   col_fun <- circlize::colorRamp2(
@@ -490,6 +506,7 @@ plier_bubble_heatmap <- function(effect, size, comparisons,
     show_column_names = FALSE,
     show_row_names = TRUE,
     row_names_side = "left",
+    row_names_gp = if (is.null(row_fontsize)) grid::gpar() else grid::gpar(fontsize = row_fontsize),
     show_heatmap_legend = FALSE,
     top_annotation = top_annotation,
     cell_fun = function(j, i, x, y, width, height, fill) {
@@ -501,7 +518,7 @@ plier_bubble_heatmap <- function(effect, size, comparisons,
         x = x, y = y,
         r = grid::unit(pv / radius_divisor, "mm"),
         gp = grid::gpar(
-          lwd = 2,
+          lwd = circle_lwd,
           fill = col_fun(fc),
           col = if (size[i, j] > -log10(0.05)) "black" else NA
         )
@@ -509,17 +526,25 @@ plier_bubble_heatmap <- function(effect, size, comparisons,
     }
   )
 
+  legend_gp <- if (is.null(legend_fontsize)) list() else list(
+    title_gp = grid::gpar(fontsize = legend_fontsize, fontface = "bold"),
+    labels_gp = grid::gpar(fontsize = legend_fontsize),
+    grid_height = grid::unit(legend_fontsize * 0.38, "mm"),
+    grid_width = grid::unit(legend_fontsize * 0.38, "mm"),
+    legend_height = grid::unit(legend_fontsize * 0.9, "mm")
+  )
   legends <- list(
-    ComplexHeatmap::Legend(
-      title = "log2FC", col_fun = col_fun,
+    do.call(ComplexHeatmap::Legend, c(list(
+      title = legend_titles[1], col_fun = col_fun,
       at = c(-effect_limit, 0, effect_limit),
       labels = as.character(c(-effect_limit, 0, effect_limit))
-    ),
-    ComplexHeatmap::Legend(
-      title = "-log10(adj_p)", type = "points", pch = 16,
-      size = grid::unit(c(0, 2, 4, 6), "mm"),
-      labels = c("0", "1", "2", paste0(size_cap, "+"))
-    )
+    ), legend_gp)),
+    do.call(ComplexHeatmap::Legend, c(list(
+      title = legend_titles[2], type = "points", pch = 16,
+      size = grid::unit(legend_point_mm, "mm"),
+      labels = c("0", "1", "2", paste0(size_cap, "+")),
+      ncol = legend_point_ncol, by_row = TRUE
+    ), legend_gp[setdiff(names(legend_gp), "legend_height")]))
   )
 
   list(heatmap = heatmap, legends = legends)
@@ -532,16 +557,25 @@ plier_bubble_heatmap <- function(effect, size, comparisons,
 #' is placed above it here: the heatmap goes in a viewport short of the top by
 #' `title_mm`, and the label at the left edge of the legend column, which
 #' heatmap_legend_left() reads off pheatmap's own widths.
+#' `treeheight_row` (pt) defaults to pheatmap's 50; FIG4H draws a shorter tree
+#' at print size. `cellheight` (pt) fixes the row pitch, NA leaves pheatmap to
+#' fill the page. `angle_col` turns the LV labels (FIG4H: 45, so they do not
+#' run together under columns narrower than "LV13").
 plier_auc_heatmap <- function(mat, labels_row, title = "AUC",
-                              title_mm = 5, fontsize = 10) {
+                              title_mm = 5, fontsize = 10,
+                              treeheight_row = 50, cellheight = NA,
+                              angle_col = 0) {
   function() {
     heatmap <- pheatmap::pheatmap(
       mat,
       breaks = seq(0, 1, length.out = 101),
       color = gplots::colorpanel(101, "white", "firebrick"),
       cluster_cols = FALSE,
-      angle_col = 0,
+      angle_col = angle_col,
       labels_row = labels_row,
+      treeheight_row = treeheight_row,
+      cellheight = cellheight,
+      fontsize = fontsize,
       silent = TRUE
     )$gtable
 

@@ -1,0 +1,44 @@
+{
+  "$comment": [
+    "Figure 4, one 6.5 x 7.87 in page. a and b across the top; c sitting directly on d, both full width; e, g, h down the left and f on the right, both ending at the foot of the page. FIG4I (TAMALIN) is built by FIG4.R but not placed in this figure.",
+    "c, d, e, g, h are drawn by figure_4/FIG4.R at the size placed here (config/panel_map.json). c and d share one plot area (the same mm gutters), and c gives each tissue d's width, so their tissue sections line up.",
+    "a, b and f are drawn by package functions with every font fixed at 12.6 pt, on oversized pages; they are clipped to their drawing and scaled by 0.397, which puts their text at 5 pt. Their clip boxes are inches on the panel's own page, measured from the current build; if a package release changes those drawings, re-measure.",
+    "a and b share one z-score colour range (FIG4.R), so the figure has one z-score key: the horizontal one FIG4A draws in its page's bottom-left corner, placed here under b (a_zkey), so the a + b row is no taller than a. The package's own vertical keys and the adjusted-p key are left off; the caption says the bubbles mark adj. p < 0.05.",
+    "One Tissue / Modality / Timepoint key for the figure: f's. a's and b's own copies are left off. g draws none.",
+    "f's key column is cut into its separate keys and re-packed: Timepoint across the top, then Tissue, Modality, Z-score and the muscle cluster key in one column beside the adipose and blood cluster keys. The f_* key entries are those pieces.",
+    "FIG4A and FIG4B set their own page size from their content (export_panel(width =, height =)), so their manifest sizes are nominal: check_size false."
+  ],
+  "output": "Figure4_cmeans_PLIER.pdf",
+  "page_in": [6.5, 7.87],
+  "label_pt": 8,
+  "panels": [
+    {"id": "a",      "panel": "FIG4A", "check_size": false, "clip": [0.37, 2.52, 9.25, 5.59], "scale": 0.397, "x": 0,     "top": 0},
+    {"id": "a_zkey", "panel": "FIG4A", "check_size": false, "clip": [0.27, 8.33, 2.77, 8.75], "scale": 0.397, "x": 3.87,  "top": 1.08},
+    {"id": "b",      "panel": "FIG4B", "check_size": false, "clip": [0.37, 1.92, 7.05, 4.60], "scale": 0.397, "x": 3.848, "top": 0},
+    {"id": "c",      "panel": "FIG4C", "x": 0, "top": 1.26},
+    {"id": "d",      "panel": "FIG4D", "x": 0, "top": 2.66},
+    {"id": "e",      "panel": "FIG4E", "x": 0, "top": 3.58},
+    {"id": "g",      "panel": "FIG4G", "x": 0, "top": 4.93},
+    {"id": "h",      "panel": "FIG4H", "x": 0, "top": 6.00},
+    {"$comment": "f at 0.414, not 0.397: its significance asterisks are ~12 pt in the package drawing, so 0.414 is what puts them at 5 pt (gene names then 5.2 pt).",
+     "id": "f",      "panel": "FIG4F", "clip": [1.25, 0.52, 7.64, 10.59], "scale": 0.414, "x": 3.20, "top": 3.68},
+    {"$comment": "f's keys, one entry each. Timepoint, Tissue, Modality and Z-score are 12.6 pt in the package drawing (0.397); the per-tissue cluster keys are ComplexHeatmap's 10 pt default (0.5). Both land at 5 pt.",
+     "id": "f_timepoint", "panel": "FIG4F", "clip": [7.80, 3.01, 8.86, 4.38], "scale": 0.397, "x": 5.85,  "top": 3.96},
+    {"id": "f_tissue",    "panel": "FIG4F", "clip": [7.80, 1.20, 8.68, 2.02], "scale": 0.397, "x": 5.85, "top": 4.55},
+    {"id": "f_modality",  "panel": "FIG4F", "clip": [7.80, 2.20, 8.59, 2.83], "scale": 0.397, "x": 5.85, "top": 4.92},
+    {"id": "f_zscore",    "panel": "FIG4F", "clip": [7.80, 4.55, 8.58, 5.82], "scale": 0.397, "x": 5.85, "top": 5.21},
+    {"id": "f_muscle",    "panel": "FIG4F", "clip": [7.81, 10.26, 8.34, 10.63], "scale": 0.5, "x": 5.85, "top": 5.75},
+    {"id": "f_adipose",   "panel": "FIG4F", "clip": [7.81, 5.97, 8.39, 7.93],  "scale": 0.5, "x": 6.205,  "top": 4.55},
+    {"id": "f_blood",     "panel": "FIG4F", "clip": [7.81, 8.11, 8.24, 10.06], "scale": 0.5, "x": 6.205,  "top": 5.56}
+  ],
+  "labels": [
+    {"text": "a", "x": 0,     "top": 0},
+    {"text": "b", "x": 3.848, "top": 0},
+    {"text": "c", "x": 0,     "top": 1.26},
+    {"text": "d", "x": 0,     "top": 2.66},
+    {"text": "e", "x": 0,     "top": 3.58},
+    {"text": "f", "x": 3.20,  "top": 3.68},
+    {"text": "g", "x": 0,     "top": 4.93},
+    {"text": "h", "x": 0,     "top": 6.00}
+  ]
+}

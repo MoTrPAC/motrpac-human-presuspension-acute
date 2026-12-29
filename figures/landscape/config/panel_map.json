@@ -2066,8 +2066,8 @@
       "title": "TFEB phosphosite log fold change in muscle, EE and RE",
       "script": "figure_6/FIG6.R",
       "output": "outputs/panels/figure_6/FIG6C_tfeb_phosphosite_heatmap.pdf",
-      "width_in": 8,
-      "height_in": 8,
+      "width_in": 1.55,
+      "height_in": 2.14,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2082,8 +2082,8 @@
       "title": "ORA of ChIP-bound TFEB targets up or down at 3.5-4 h, EE and RE",
       "script": "figure_6/FIG6.R",
       "output": "outputs/panels/figure_6/FIG6D_tfeb_chip_target_ora.pdf",
-      "width_in": 10,
-      "height_in": 16,
+      "width_in": 2.6,
+      "height_in": 3.62,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2144,8 +2144,8 @@
       "title": "Muscle transcript response of the shared SC-ION targets of TFEB and RXRA",
       "script": "figure_6/FIG6.R",
       "output": "outputs/panels/figure_6/FIG6E_tfeb_rxra_shared_targets_heatmap.pdf",
-      "width_in": 8,
-      "height_in": 6,
+      "width_in": 1.15,
+      "height_in": 1.52,
       "seed": 0,
       "stochastic": [],
       "data_packages": [

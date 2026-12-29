@@ -123,12 +123,22 @@ star_color <- function(hex) {
 #' @param show_row_names FALSE for a heatmap too tall to label.
 #' @param cluster_rows FALSE keeps the rows in the order given.
 #' @param row_fontsize row label size in points.
+#' @param print a list of print-size settings, or NULL for the legacy drawing
+#'   (ED8 keeps it). Fields: `fontsize` (labels and legends, pt),
+#'   `star_fontsize`, `cell_width` and `cell_height` (mm), `annotation_legend`
+#'   (FALSE drops the Modality / Timepoint keys, for a panel that shares
+#'   another's) and `logfc_at` (the key's tick values). Print size also names
+#'   the groups EE / RE and the timepoints in words, draws no annotation names
+#'   beside the strips, and lays the logFC key horizontally.
 logfc_star_heatmap <- function(matrices, breaks, show_row_names = TRUE,
                                cluster_rows = TRUE, row_fontsize = 8,
-                               alpha = 0.05) {
+                               alpha = 0.05, print = NULL) {
   fc <- matrices$fc
   adj_p <- matrices$adj_p
   annotation <- matrices$annotation
+  if (!is.null(print)) {
+    annotation$group <- c(ADUEndur = "EE", ADUResist = "RE")[annotation$group]
+  }
   # Factors with levels in study order, so the legend reads EE then RE and the
   # timepoints chronologically rather than alphabetically; palettes cut to the
   # levels drawn.
@@ -136,9 +146,17 @@ logfc_star_heatmap <- function(matrices, breaks, show_row_names = TRUE,
     list(values = factor(values, levels = levels), colors = palette[levels])
   }
   # The palette names resistance first; the columns run EE then RE.
-  modality <- in_order(annotation$group, HUMAN_EXERCISE_GROUP_COLORS,
+  group_palette <- HUMAN_EXERCISE_GROUP_COLORS
+  time_palette <- HUMAN_ACUTE_TIMEPOINT_COLORS
+  if (!is.null(print)) {
+    names(group_palette) <- c(ADUEndur = "EE", ADUResist = "RE")[names(group_palette)]
+    worded <- timepoint_words(names(time_palette))
+    annotation$time <- timepoint_words(annotation$time)
+    names(time_palette) <- worded
+  }
+  modality <- in_order(annotation$group, group_palette,
                        levels = unique(annotation$group))
-  timepoint <- in_order(annotation$time, HUMAN_ACUTE_TIMEPOINT_COLORS)
+  timepoint <- in_order(annotation$time, time_palette)
   annotation_columns <- list(Modality = modality$values, Timepoint = timepoint$values)
   annotation_colors <- list(Modality = modality$colors, Timepoint = timepoint$colors)
   if (!is.null(annotation$tissue)) {
@@ -146,34 +164,111 @@ logfc_star_heatmap <- function(matrices, breaks, show_row_names = TRUE,
     annotation_columns <- c(list(Tissue = tissue$values), annotation_columns)
     annotation_colors <- c(list(Tissue = tissue$colors), annotation_colors)
   }
+
+  fs <- if (is.null(print)) NULL else print$fontsize
+  key_gp <- if (is.null(fs)) list() else list(
+    title_gp = grid::gpar(fontsize = fs, fontface = "bold"),
+    labels_gp = grid::gpar(fontsize = fs),
+    grid_height = grid::unit(fs * 0.38, "mm"),
+    grid_width = grid::unit(fs * 0.38, "mm"))
+  annotation_extra <- if (is.null(print)) list() else list(
+    show_annotation_name = FALSE,
+    show_legend = !isFALSE(print$annotation_legend),
+    simple_anno_size = grid::unit(print$cell_height * 0.8, "mm"),
+    gap = grid::unit(0.3, "mm"),
+    annotation_legend_param = list(Modality = key_gp, Timepoint = key_gp))
   top <- do.call(ComplexHeatmap::HeatmapAnnotation,
-                 c(annotation_columns, list(col = annotation_colors)))
-  cell <- grid::unit(3, "mm")
+                 c(annotation_columns, list(col = annotation_colors), annotation_extra))
+
+  cell_w <- grid::unit(if (is.null(print)) 3 else print$cell_width, "mm")
+  cell_h <- grid::unit(if (is.null(print)) 3 else print$cell_height, "mm")
   col_fun <- circlize::colorRamp2(breaks = breaks, colors = c("blue", "white", "red"))
+  legend_param <- if (is.null(print)) {
+    list(title = "logFC", legend_direction = "vertical",
+         legend_width = grid::unit(50, "mm"))
+  } else {
+    c(list(title = "logFC", direction = "horizontal", title_position = "leftcenter",
+           legend_width = grid::unit(14, "mm"),
+           at = print$logfc_at), key_gp)
+  }
+  star_gp <- if (is.null(print)) grid::gpar() else grid::gpar(fontsize = print$star_fontsize)
+  border_lwd <- if (is.null(print)) 1 else 0.4
   ComplexHeatmap::Heatmap(
     fc,
     col = col_fun,
     na_col = "grey90",
-    heatmap_legend_param = list(title = "logFC", legend_direction = "vertical",
-                                legend_width = grid::unit(50, "mm")),
-    width = ncol(fc) * cell, height = nrow(fc) * cell,
+    heatmap_legend_param = legend_param,
+    width = ncol(fc) * cell_w, height = nrow(fc) * cell_h,
     top_annotation = top,
     cluster_columns = FALSE, cluster_rows = cluster_rows,
+    row_dend_width = grid::unit(if (is.null(print)) 10 else 4, "mm"),
+    row_dend_gp = grid::gpar(lwd = if (is.null(print)) 1 else 0.5),
     show_column_names = FALSE, show_row_names = show_row_names,
     cell_fun = function(j, i, x, y, width, height, fill) {
-      grid::grid.rect(x = x, y = y, width, height, gp = grid::gpar(col = "#555555"))
+      grid::grid.rect(x = x, y = y, width, height,
+                      gp = grid::gpar(col = "#555555", lwd = border_lwd))
       if (!is.na(adj_p[i, j]) && adj_p[i, j] < alpha && !is.na(fc[i, j])) {
-        star <- grid::textGrob("*")
+        star <- grid::textGrob("*", gp = star_gp)
         star_w <- grid::convertWidth(grid::grobWidth(star), "mm")
         star_h <- grid::convertHeight(grid::grobHeight(star), "mm")
         grid::grid.text("*", x, y - star_h * 0.5 + star_w * 0.4,
-                        gp = grid::gpar(col = star_color(col_fun(fc[i, j]))))
+                        gp = grid::gpar(col = star_color(col_fun(fc[i, j])),
+                                        fontsize = star_gp$fontsize))
       }
     },
     column_title_rot = 90, row_title_rot = 0,
     column_names_gp = grid::gpar(fontsize = 8),
-    row_names_gp = grid::gpar(fontsize = row_fontsize)
+    row_names_gp = grid::gpar(fontsize = if (is.null(fs)) row_fontsize else fs)
   )
+}
+
+#' Timepoint codes in words: post_15_30_45_min -> "Post 15/30/45 min",
+#' post_3.5_4_hr -> "Post 3.5/4 hr", during_20_min -> "During 20 min".
+timepoint_words <- function(x) {
+  out <- gsub("(?<=[0-9])_(?=[0-9])", "/", x, perl = TRUE)
+  out <- gsub("_", " ", out, fixed = TRUE)
+  paste0(toupper(substr(out, 1, 1)), substr(out, 2, nchar(out)))
+}
+
+#' A one-entry key for the star, to sit beside the logFC key.
+star_key <- function(fontsize, alpha = 0.05) {
+  ComplexHeatmap::Legend(
+    labels = sprintf("adj. p < %s", alpha), type = "points", pch = "*",
+    size = grid::unit(fontsize * 0.38, "mm"),
+    legend_gp = grid::gpar(fontsize = fontsize + 2),
+    labels_gp = grid::gpar(fontsize = fontsize),
+    grid_height = grid::unit(fontsize * 0.38, "mm"),
+    grid_width = grid::unit(fontsize * 0.38, "mm"),
+    background = "white")
+}
+
+#' draw_heatmap() at print size: the Modality / Timepoint keys above, the logFC
+#' and star keys in one row below, and a 1 mm margin all round.
+#' The logFC and star keys are packed into one legend first: left to
+#' ComplexHeatmap, a key row wider than the heatmap wraps onto a second line.
+draw_heatmap_print <- function(heatmap, fontsize) {
+  param <- heatmap@matrix_legend_param
+  logfc_key <- do.call(ComplexHeatmap::Legend, c(
+    list(col_fun = heatmap@matrix_color_mapping@col_fun),
+    param[intersect(names(param), c("title", "direction", "title_position",
+                                    "legend_width", "at", "title_gp", "labels_gp",
+                                    "grid_height", "grid_width"))]))
+  # Stacked, not side by side: one above the other is what keeps the panel no
+  # wider than its row labels.
+  keys <- ComplexHeatmap::packLegend(logfc_key, star_key(fontsize),
+                                     direction = "vertical",
+                                     gap = grid::unit(1, "mm"))
+  # The heatmap's own key is switched off on the object, not in draw(): there
+  # show_heatmap_legend = FALSE drops heatmap_legend_list as well.
+  heatmap@heatmap_param$show_heatmap_legend <- FALSE
+  function() {
+    ComplexHeatmap::draw(
+      heatmap, merge_legends = FALSE,
+      heatmap_legend_side = "bottom", annotation_legend_side = "top",
+      heatmap_legend_list = list(keys),
+      legend_gap = grid::unit(2, "mm"),
+      padding = grid::unit(c(1, 1, 1, 1), "mm"), newpage = FALSE)
+  }
 }
 
 #' What export_panel() is handed for a heatmap: draw() on the open device, the

@@ -1,0 +1,50 @@
+{
+  "$comment": [
+    "Figure 6 - SC-ION. Original arrangement (Nature Medicine submission): a across the top,",
+    "b full width (merged network, zoom box, TFEB subnetwork), then c/e, d, and f over g.",
+    "a, b and g are external art under figure_6/assets/external/:",
+    "  Fig_7A_SCION_workflow.pdf   a, Illustrator",
+    "  Fig_7B_merged_network.pdf   b left, the merged-network image copied losslessly out of",
+    "                              the submitted Figure6_SCION.pdf (no zoom box in it)",
+    "  Fig_7B_TFEB_network.pdf     b right, Natalie Clark's Cytoscape export of TFEB_FINAL",
+    "                              (precovid-analyses nmclark2/Figure7_v2.0, e22945e)",
+    "  Fig_7G_TFEB_schematic.pdf   g, BioRender",
+    "f (TFEB phosphorylation vs peak lactate) is to be coded in figure_6/FIG6.R; until",
+    "then its slot (x 4.33, top 4.18, about 2.15 x 1.67 in) is left empty under its letter.",
+    "The zoom box, its two connector lines and the subnetwork frame are drawn here, as",
+    "zero-headed arrows, at the submitted figure's positions (shifted down 0.06 in to clear a).",
+    "The box marks the hairball region the subnetwork is drawn from; if either network PDF",
+    "is replaced, re-place the box and the lines."
+  ],
+  "page_in": [6.5, 7.87],
+  "output": "Figure6_SCION.pdf",
+  "label_pt": 8,
+  "panels": [
+    {"id": "a", "file": "figure_6/assets/external/Fig_7A_SCION_workflow.pdf", "x": 0, "top": 0.02},
+    {"id": "b", "file": "figure_6/assets/external/Fig_7B_merged_network.pdf", "x": 0.065, "top": 1.124},
+    {"id": "b_sub", "file": "figure_6/assets/external/Fig_7B_TFEB_network.pdf",
+     "clip": [2.51, 0.02, 9.04, 7.79], "scale": 0.371, "x": 3.52, "top": 1.18},
+    {"id": "c", "panel": "FIG6C", "x": 0.05, "top": 4.16},
+    {"id": "e", "panel": "FIG6E", "x": 0.05, "top": 6.33},
+    {"id": "d", "panel": "FIG6D", "x": 1.64, "top": 4.18},
+    {"id": "g", "file": "figure_6/assets/external/Fig_7G_TFEB_schematic.pdf",
+     "clip": [1.47, 0.32, 8.86, 7.0], "scale": 0.293, "x": 4.33, "top": 5.88}
+  ],
+  "arrows": [
+    {"points": [[1.083, 2.397], [1.603, 2.397], [1.603, 2.890], [1.083, 2.890], [1.083, 2.397]],
+     "color": "#1a1a1a", "width_pt": 0.6, "head_pt": 0},
+    {"points": [[1.603, 2.397], [3.030, 1.135]], "color": "#1a1a1a", "width_pt": 0.6, "head_pt": 0},
+    {"points": [[1.603, 2.890], [3.030, 4.105]], "color": "#1a1a1a", "width_pt": 0.6, "head_pt": 0},
+    {"points": [[3.030, 1.135], [6.420, 1.135], [6.420, 4.105], [3.030, 4.105], [3.030, 1.135]],
+     "color": "#1a1a1a", "width_pt": 0.6, "head_pt": 0}
+  ],
+  "labels": [
+    {"text": "a", "x": 0, "top": 0},
+    {"text": "b", "x": 0, "top": 1.12},
+    {"text": "c", "x": 0, "top": 4.14},
+    {"text": "e", "x": 0, "top": 6.3},
+    {"text": "d", "x": 1.64, "top": 4.14},
+    {"text": "f", "x": 4.25, "top": 4.14},
+    {"text": "g", "x": 4.25, "top": 5.86}
+  ]
+}

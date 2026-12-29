@@ -281,6 +281,7 @@
       "folder": "figure_7",
       "title": "Secretome",
       "panels": [
+        "FIG7S",
         "FIG7A",
         "FIG7B",
         "FIG7C",
@@ -2343,14 +2344,49 @@
       "external_inputs": []
     },
     {
+      "panel": "FIG7S",
+      "figure_id": "FIG7",
+      "slug": "secretome_steps",
+      "title": "Exercise-responsive genes filtered to the HPA secretome, plasma protein and tissue-plasma direction (printed as panel a)",
+      "script": "figure_7/FIG7.R",
+      "output": "outputs/panels/figure_7/FIG7S_secretome_steps.pdf",
+      "width_in": 6.36,
+      "height_in": 1.2,
+      "seed": 0,
+      "stochastic": [],
+      "data_packages": [
+        "MotrpacHumanPreSuspensionAnalysis"
+      ],
+      "external_inputs": [
+        {
+          "what": "Human Protein Atlas secretome locations (hpa_secretome_location.tsv, trimmed from proteinatlas.tsv)",
+          "status": "vendored",
+          "path": "sources/figure_7/hpa_secretome_location.tsv",
+          "override_env_var": "ACUTE_HPA_SECRETOME_TSV",
+          "documented_in": "figure_7/FIG7S_secretome_steps.R"
+        },
+        {
+          "what": "COMPARTMENTS integrated channel, extracellular locations (compartments_extracellular.tsv), for the in_exerkine_list column",
+          "status": "vendored",
+          "path": "sources/figure_7/compartments_extracellular.tsv",
+          "override_env_var": "ACUTE_COMPARTMENTS_TSV",
+          "documented_in": "docs/external_dependencies.md"
+        }
+      ],
+      "needs_external_inputs": true,
+      "co_generated_tables": [
+        "ST7b"
+      ]
+    },
+    {
       "panel": "FIG7A",
       "figure_id": "FIG7",
       "slug": "exerkine_candidate_heatmap",
       "title": "Exerkine candidates: tissue direction against plasma direction",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7A_exerkine_candidate_heatmap.pdf",
-      "width_in": 5,
-      "height_in": 10,
+      "width_in": 1.75,
+      "height_in": 6.64,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2377,8 +2413,8 @@
       "title": "CX3CL1 (fractalkine) across muscle and adipose transcript and Olink",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7B_cx3cl1_trajectories.pdf",
-      "width_in": 5.7783,
-      "height_in": 1.6522,
+      "width_in": 4.72,
+      "height_in": 1.45,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2393,8 +2429,8 @@
       "title": "CCN1 across muscle and adipose transcript, blood Olink and muscle protein",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7C_ccn1_trajectories.pdf",
-      "width_in": 4,
-      "height_in": 3.08,
+      "width_in": 3,
+      "height_in": 4.2,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2409,8 +2445,8 @@
       "title": "CCN1 against its receptor transcripts, within tissue, arm and timepoint",
       "script": "figure_7/FIG7.R",
       "output": "outputs/panels/figure_7/FIG7D_ccn1_receptor_correlation.pdf",
-      "width_in": 3.5,
-      "height_in": 7,
+      "width_in": 1.72,
+      "height_in": 4.85,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2426,8 +2462,8 @@
       "title": "Exerkine candidates shared across tissues, by exercise arm",
       "script": "figure_7/ED9.R",
       "output": "outputs/panels/extended_data_9/ED9A_exerkine_tissue_upset.pdf",
-      "width_in": 8,
-      "height_in": 12,
+      "width_in": 3.85,
+      "height_in": 4.15,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2451,8 +2487,8 @@
       "title": "Exerkine candidates not shown in FIG7A",
       "script": "figure_7/ED9.R",
       "output": "outputs/panels/extended_data_9/ED9B_exerkine_candidate_heatmap_rest.pdf",
-      "width_in": 4.5,
-      "height_in": 15,
+      "width_in": 2.6,
+      "height_in": 7.45,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
@@ -2492,8 +2528,8 @@
       "title": "CCN1 transcript in adipose against muscle, per timepoint",
       "script": "figure_7/ED9.R",
       "output": "outputs/panels/extended_data_9/ED9D_ccn1_adipose_muscle_scatter.pdf",
-      "width_in": 10,
-      "height_in": 10,
+      "width_in": 3.85,
+      "height_in": 3.55,
       "seed": 0,
       "stochastic": [],
       "data_packages": [
